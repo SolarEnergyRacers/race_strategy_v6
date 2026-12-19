@@ -22,10 +22,10 @@ import logging as lg
 import numpy as np
 import pandas as pd
 
-from data_analysis.environment.environment import RouteWeather
-from data_analysis.ser_dataclasses import Battery_coeffs, Car_coeffs
-from data_analysis.simulation.battery import capacity_wh, wh_from_soc
-from data_analysis.strategy import dayplan
+from ser_strategy.weather.openmeteo import RouteWeather
+from ser_strategy.model.coeffs import Battery_coeffs, Car_coeffs
+from ser_strategy.model.battery import capacity_wh, wh_from_soc
+from ser_strategy.plan import dayplan
 
 SAST = ZoneInfo("Africa/Johannesburg")
 
@@ -351,7 +351,8 @@ def main() -> int:
 
     # ---------------------------------------------------------------- 5 ----
     print("\n6) Report und Plandatei")
-    from data_analysis.strategy import planfile, report
+    from ser_strategy.plan import planfile
+    from ser_strategy.plan import report
     h = report.header(state, {}, panel_flat=True, aim_morning=False)
     check("Header nennt das flache Panel", "Panel" in h and "flach" in h)
     check("Header ohne Flag schweigt",

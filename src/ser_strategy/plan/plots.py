@@ -36,9 +36,9 @@ import logging as lg
 
 import numpy as np
 
-from ..simulation.battery import capacity_wh
-from .dayplan import V_FLOOR_APPLIES_AT, V_FLOOR_KMH
-from .inputs import RACE_TZ
+from ser_strategy.model.battery import capacity_wh
+from ser_strategy.plan.dayplan import V_FLOOR_APPLIES_AT, V_FLOOR_KMH
+from ser_strategy.plan.inputs import RACE_TZ
 
 log = lg.getLogger(__name__)
 

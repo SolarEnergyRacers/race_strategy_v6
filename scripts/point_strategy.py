@@ -32,10 +32,12 @@ import sys
 
 import numpy as np
 
-from data_analysis.simulation.battery import capacity_wh
-from data_analysis.ser_dataclasses import Battery_coeffs, Car_coeffs
-from data_analysis.strategy import dayplan, inputs, report
-from data_analysis.strategy.inputs import RACE_TZ
+from ser_strategy.model.battery import capacity_wh
+from ser_strategy.model.coeffs import Battery_coeffs, Car_coeffs
+from ser_strategy.plan import dayplan
+from ser_strategy.plan import inputs
+from ser_strategy.plan import report
+from ser_strategy.plan.inputs import RACE_TZ
 
 log = lg.getLogger("point_strategy")
 
@@ -453,7 +455,7 @@ def load_morning(day: int, rc, routes: dict, spacing_km: float, car, batt,
     that vanishes without a word is the same failure mode as a weather
     cache that silently refuses to refresh.
     """
-    from data_analysis.strategy import dayplan
+    from ser_strategy.plan import dayplan
 
     nxt = day + 1
     if str(nxt) not in rc.config["days"]:
@@ -1048,7 +1050,7 @@ def main(argv=None) -> int:
         to_save = [(o, "table") for o in ok]
 
     if to_save and not args.no_save:
-        from data_analysis.strategy import planfile
+        from ser_strategy.plan import planfile
         # the REGULATED halt lengths, which are not the planned ones
         # (dayplan budgets 35/8 min, the rules ask 30/5). The live view
         # shows from when driving on is allowed and cannot read
@@ -1106,7 +1108,7 @@ def main(argv=None) -> int:
         if plotted is None or not plotted.feasible:
             print("\nKein Plot: die gewaehlte Option ist nicht machbar.")
         else:
-            from data_analysis.strategy import plots
+            from ser_strategy.plan import plots
             files = plots.render(plotted, state, batt,
                                  png_prefix=args.plot_png, show=args.plot,
                                  morning=mc)

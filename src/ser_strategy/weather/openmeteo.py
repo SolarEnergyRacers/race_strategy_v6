@@ -11,19 +11,9 @@ import numpy as np
 import pandas as pd
 import requests
 
-# ~~~ < include dir hack > ~~~
-# normalize include dir root (same pattern as roadinfo/roadinfo_api.py)
-py_root = Path(__file__).resolve().parents[1]  # data_analysis/src/
-if __package__ is None:
-    import sys
-    sys.path.insert(0, str(py_root.parent))
-    __package__ = py_root.name + ".environment"
-elif __package__ == "":
-    __package__ = py_root.name + ".environment"
-# ~~~ </include dir hack > ~~~
 
-from .sun_angles import *
-from ..geojson.read_geojson import resolve_geo_to_coords, lonlat2angular
+from ser_strategy.weather.sun_angles import *
+from ser_strategy.route.geojson import resolve_geo_to_coords, lonlat2angular
 
 if __name__ == "__main__":
     # demo run, see below

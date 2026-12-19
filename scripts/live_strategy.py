@@ -47,11 +47,12 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from data_analysis.ser_dataclasses import Battery_coeffs             # noqa: E402
-from data_analysis.simulation.battery import terminal_voltage       # noqa: E402
-from data_analysis.simulation.live_monitor import TelemetrySigns    # noqa: E402
-from data_analysis.strategy import live, planfile                   # noqa: E402
-from data_analysis.telemetry import ser_client                      # noqa: E402
+from ser_strategy.model.coeffs import Battery_coeffs             # noqa: E402
+from ser_strategy.model.battery import terminal_voltage       # noqa: E402
+from ser_strategy.live.monitor import TelemetrySigns    # noqa: E402
+from ser_strategy.live import tracker as live  # noqa: E402
+from ser_strategy.plan import planfile
+from ser_strategy.live import ser_client  # noqa: E402
 
 log = lg.getLogger("live_strategy")
 PAGE = Path(__file__).with_name("live_strategy_page.html")

@@ -14,9 +14,9 @@ from   datetime import timedelta
 import numpy as np
 import pandas as pd
 
-from . import dayplan
-from .dayplan import V_FLOOR_APPLIES_AT, V_FLOOR_KMH
-from .inputs import RACE_TZ
+from ser_strategy.plan import dayplan
+from ser_strategy.plan.dayplan import V_FLOOR_APPLIES_AT, V_FLOOR_KMH
+from ser_strategy.plan.inputs import RACE_TZ
 
 TRUST_NOTE = {
     "anchor":      "Ruheanker",
@@ -553,7 +553,7 @@ def sweep_text(rows: list, batt, km: float, wh_ceiling: float = None,
     optimal lengths, and two printouts that differ in nothing but a column
     of numbers are impossible to tell apart an hour later.
     """
-    from data_analysis.simulation.battery import capacity_wh
+    from ser_strategy.model.battery import capacity_wh
     cap = capacity_wh(batt)
 
     where = (f"{abs(km):.1f} km vor dem Ziel" if km < 0

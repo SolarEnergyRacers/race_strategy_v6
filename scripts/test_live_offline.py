@@ -22,10 +22,11 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from data_analysis.ser_dataclasses import Battery_coeffs                  # noqa
-from data_analysis.simulation.battery import capacity_wh, terminal_voltage  # noqa
-from data_analysis.strategy import planfile, live                          # noqa
-from data_analysis.telemetry import ser_client                             # noqa
+from ser_strategy.model.coeffs import Battery_coeffs                  # noqa
+from ser_strategy.model.battery import capacity_wh, terminal_voltage  # noqa
+from ser_strategy.plan import planfile  # noqa
+from ser_strategy.live import tracker as live
+from ser_strategy.live import ser_client  # noqa
 
 FAILS = []
 
@@ -548,7 +549,7 @@ def main() -> int:
     # Ein einziges Schrott-Sample aus dem MPPT-Frame hat die Tagessonne
     # frueher auf 6.1e27 Wh gehoben - v_pack und i_batt waren abgesichert,
     # p_solar nicht. Der Kanal wird jetzt verworfen, nicht integriert.
-    from data_analysis.simulation.live_monitor import LiveEnergy, TelemetrySigns  # noqa
+    from ser_strategy.live.monitor import LiveEnergy, TelemetrySigns  # noqa
     t0 = pd.Timestamp("2026-09-10T07:00:00Z")
     en = LiveEnergy(batt, wh_start=2000.0)
     for k in range(60):

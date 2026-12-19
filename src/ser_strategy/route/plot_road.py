@@ -11,26 +11,9 @@ from matplotlib.axes import Axes
 import matplotlib.pyplot as plt
 import numpy as np
 
-# ~~~ < include dir hack > ~~~
-# normalize include dir root
-py_root = Path(__file__).resolve().parents[1]  # data_analysis/src/
-if __package__ is None:
-    import sys
-    sys.path.insert(0, str(py_root.parent))
-    __package__ = py_root.name + ".roadinfo"
-    # print("plot_road None")
-elif __package__ == "":
-    __package__ = py_root.name + ".roadinfo"
-    # print("plot_road ''")
-# print(f"plot_road {__package__=}")
-# print(f"plot_road {py_root=}")
-# ~~~ </include dir hack > ~~~
 
 
-try:
-    from ..geojson.read_geojson import resolve_geo_to_coords, lonlat2angular
-except ImportError:
-    from geojson.read_geojson import resolve_geo_to_coords, lonlat2angular
+from ser_strategy.route.geojson import resolve_geo_to_coords, lonlat2angular
 
 lg = logging.getLogger(__name__)
 

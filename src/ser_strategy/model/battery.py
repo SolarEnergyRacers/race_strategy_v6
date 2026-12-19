@@ -71,17 +71,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-# ~~~ < include dir hack > ~~~
-py_root = Path(__file__).resolve().parents[1]  # data_analysis/src/
-if __package__ is None:
-    import sys
-    sys.path.insert(0, str(py_root.parent))
-    __package__ = py_root.name + ".simulation"
-elif __package__ == "":
-    __package__ = py_root.name + ".simulation"
-# ~~~ </include dir hack > ~~~
 
-from ..ser_dataclasses import Battery_coeffs
+from ser_strategy.model.coeffs import Battery_coeffs
 
 lg = lg.getLogger(__name__)
 

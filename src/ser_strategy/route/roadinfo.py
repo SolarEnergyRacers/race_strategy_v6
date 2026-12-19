@@ -8,25 +8,8 @@ import numpy as np
 import requests
 import time
 
-# ~~~ < include dir hack > ~~~
-# normalize include dir root
-py_root = Path(__file__).resolve().parents[1]  # data_analysis/src/
-if __package__ is None:
-    import sys
-    sys.path.insert(0, str(py_root.parent))
-    __package__ = py_root.name + ".roadinfo"
-    # print("roadinfo None")
-elif __package__ == "":
-    __package__ = py_root.name + ".roadinfo"
-    # print("roadinfo ''")
-# print(f"roadinfo {__package__=}")
-# print(f"roadinfo {py_root=}")
-# ~~~ </include dir hack > ~~~
 
-try:
-    from ..geojson.read_geojson import lonlat2angular
-except ImportError:
-    from geojson import lonlat2angular
+from ser_strategy.route.geojson import lonlat2angular
 
 if __name__ == "__main__":
     # demo run, see below
@@ -35,7 +18,7 @@ if __name__ == "__main__":
     import matplotlib.pyplot as plt
     import numpy as np
 
-    from plot_road import plot_road, plot_altitude
+    from ser_strategy.route.plot_road import plot_road, plot_altitude
 
     lg.basicConfig(level=lg.INFO, handlers=[lg.StreamHandler()])
 lg = lg.getLogger(__name__)

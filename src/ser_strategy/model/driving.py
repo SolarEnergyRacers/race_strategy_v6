@@ -6,26 +6,16 @@ import pandas as pd
 from   pathlib import Path
 from   zoneinfo import ZoneInfo
 
-# ~~~ < include dir hack > ~~~
-# normalize include dir root
-py_root = Path(__file__).resolve().parents[1]  # data_analysis/src/
-if __package__ is None:
-    import sys
-    sys.path.insert(0, str(py_root.parent))
-    __package__ = py_root.name + ".driving"
-elif __package__ == "":
-    __package__ = py_root.name + ".driving"
-# ~~~ </include dir hack > ~~~
 
-from ..geojson.read_geojson import (
+from ser_strategy.route.geojson import (
     lonlat2angular, get_paths)
-from ..environment.environment   import (
+from ser_strategy.weather.openmeteo import (
     forward_windspeed, air_density, RouteWeather)
 # NOTE: sun_angles / solar_power_gen are deliberately NOT imported any more.
 # The sun elevation, the atmosphere and the cloud cover all sit inside the
 # irradiance that Open-Meteo delivers, so re-deriving them here would double
 # count. sun_angles.py stays in the tree for plotting and for sanity checks.
-from ..ser_dataclasses import (
+from ser_strategy.model.coeffs import (
     Car_coeffs, Environment, ) 
 
 
@@ -487,7 +477,7 @@ if __name__ == "__main__":
     start_time = datetime(2026, 9, 10, 9, tzinfo=RACE_TZ)
     end_time   = datetime(2026, 9, 10, 13, 30, tzinfo=RACE_TZ)
 
-    from ..environment.environment import fetch_weather_along_route
+    from ser_strategy.weather.openmeteo import fetch_weather_along_route
     weather = fetch_weather_along_route(
         fp.with_suffix(""), start_time.date(), spacing_km=5.0)
 

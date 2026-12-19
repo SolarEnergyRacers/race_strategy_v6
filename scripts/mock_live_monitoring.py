@@ -41,9 +41,9 @@ _SRC = Path(__file__).resolve().parents[1] / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from data_analysis.ser_dataclasses import Battery_coeffs             # noqa: E402
-from data_analysis.simulation.battery import terminal_voltage       # noqa: E402
-from data_analysis.strategy import planfile                         # noqa: E402
+from ser_strategy.model.coeffs import Battery_coeffs             # noqa: E402
+from ser_strategy.model.battery import terminal_voltage       # noqa: E402
+from ser_strategy.plan import planfile  # noqa: E402
 
 SERIES = ["speed", "mppt1_power", "mppt2_power", "mppt3_power", "mppt4_power",
           "motor_current", "motor_voltage", "motor_power",
@@ -71,7 +71,7 @@ class World:
         self._wall_backlog = backlog_s
         self._gps_id = 0
         self.wh = plan.wh_start           # the car's OWN energy state
-        self.cap = __import__("data_analysis.simulation.battery",
+        self.cap = __import__("ser_strategy.model.battery",
                               fromlist=["capacity_wh"]).capacity_wh(batt)
         for _ in range(backlog_s):
             self._step()

@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ser-data-analysis"
+name = "ser-strategy"
 version = "0.1.0"
-description = "data_analysis directory"
+description = "Strategie-Software Sasol Solar Challenge (Solar Energy Racers)"
 readme = ""
 requires-python = ">=3.12"
 dependencies = [

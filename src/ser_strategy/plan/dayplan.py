@@ -24,11 +24,11 @@ import logging as lg
 import numpy as np
 import pandas as pd
 
-from ..environment.environment import RouteWeather
-from ..simulation.battery import capacity_wh, soc_from_wh, soc_trace
-from ..simulation.driving import (
+from ser_strategy.weather.openmeteo import RouteWeather
+from ser_strategy.model.battery import capacity_wh, soc_from_wh, soc_trace
+from ser_strategy.model.driving import (
     Ws_for_stop, Ws_for_stop_start, apply_speed_limit, total_Ws_for_lap)
-from ..ser_dataclasses import Battery_coeffs, Car_coeffs
+from ser_strategy.model.coeffs import Battery_coeffs, Car_coeffs
 
 log = lg.getLogger(__name__)
 
@@ -113,7 +113,7 @@ def _assumed_limit(route: pd.DataFrame) -> np.ndarray:
     n = len(route) - 1
     if "road_class" not in route.columns:
         return np.full(n, np.nan)
-    from ..roadinfo.roadinfo_api import ASSUMED_LIMIT_KMH
+    from ser_strategy.route.roadinfo import ASSUMED_LIMIT_KMH
     rc = route["road_class"].to_numpy()[:n]
     return np.array([ASSUMED_LIMIT_KMH.get(c, np.nan) for c in rc],
                     dtype=float)

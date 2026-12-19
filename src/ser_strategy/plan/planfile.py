@@ -156,7 +156,7 @@ def save_plan(opt, state, batt, weathers: dict = None, out_dir: Path = None,
     """
     if not opt.feasible or opt.trace is None:
         raise ValueError("only a feasible option with a trace can be saved")
-    from ..simulation.battery import capacity_wh
+    from ser_strategy.model.battery import capacity_wh
 
     out_dir = Path(out_dir or default_plans_dir())
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -375,7 +375,7 @@ class Plan:
     @classmethod
     def from_option(cls, opt, state, batt) -> "Plan":
         """Build a Plan in memory from a DayOption, without a file."""
-        from ..simulation.battery import capacity_wh
+        from ser_strategy.model.battery import capacity_wh
         tr = _trace_for_file(opt.trace)
         meta = {"format": FORMAT_VERSION, "day": state.day,
                 "day_date": state.day_date.isoformat(),
@@ -924,7 +924,7 @@ class Plan:
     # --- adapters ------------------------------------------------------
     def as_dayplan(self):
         """A live_monitor.DayPlan over this trace, for LiveEnergy."""
-        from ..simulation.live_monitor import DayPlan
+        from ser_strategy.live.monitor import DayPlan
         df = pd.DataFrame({
             "time": _utc(self.tr["t_start"]),
             "cum_km": self._km_end,

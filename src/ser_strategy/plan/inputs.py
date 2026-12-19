@@ -27,13 +27,13 @@ import sys
 import numpy as np
 import pandas as pd
 
-from ..environment.environment import (
+from ser_strategy.weather.openmeteo import (
     DEFAULT_HOURLY_VARS, RouteWeather, cachedir, resample_route,
     _cache_key, _get_cache, _is_archive_date)
-from ..geojson.read_geojson import resolve_geo_to_coords
-from ..simulation.battery import (
+from ser_strategy.route.geojson import resolve_geo_to_coords
+from ser_strategy.model.battery import (
     capacity_wh, soc_from_wh, state_from_measurement, usable_wh, wh_from_soc)
-from ..ser_dataclasses import Battery_coeffs
+from ser_strategy.model.coeffs import Battery_coeffs
 
 log = lg.getLogger(__name__)
 
@@ -336,7 +336,7 @@ def attach_roadinfo(route, geos, mirror_tail: bool = False):
     if it does not fit, rather than silently attaching a shifted mapping -
     a roundabout in the wrong place is worse than no roundabout.
     """
-    from ..roadinfo import roadinfo_api
+    from ser_strategy.route import roadinfo as roadinfo_api
 
     route = route.copy()
     geos = [geos] if not isinstance(geos, (list, tuple)) else list(geos)
@@ -387,7 +387,7 @@ def load_point_weather(lat: float, lon: float, day: date,
     Used for the overnight stop: its weather is needed for the next day's
     date, and the next day's route may not be published yet.
     """
-    from ..environment.environment import fetch_weather_at_point
+    from ser_strategy.weather.openmeteo import fetch_weather_at_point
 
     variables = list(variables or DEFAULT_HOURLY_VARS)
     points = np.asarray([[float(lat), float(lon)]], dtype=float)
@@ -440,7 +440,7 @@ def load_weather(geo, day: date, spacing_km: float = 5.0,
             f"  Cache-Stand: ls {cachedir}")
 
     # cache hit -> the call below cannot go to the network
-    from ..environment.environment import fetch_weather_along_route
+    from ser_strategy.weather.openmeteo import fetch_weather_along_route
     weather = fetch_weather_along_route(
         geo, day, spacing_km=spacing_km, variables=variables,
         tilt=tilt, azimuth=azimuth)

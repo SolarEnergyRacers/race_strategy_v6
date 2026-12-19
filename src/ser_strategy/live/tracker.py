@@ -40,10 +40,10 @@ import math
 import numpy as np
 import pandas as pd
 
-from ..simulation.live_monitor import LiveEnergy, TelemetrySigns
-from ..simulation.battery import (capacity_wh, pack_r_ohm, soc_from_ocv_cell,
+from ser_strategy.live.monitor import LiveEnergy, TelemetrySigns
+from ser_strategy.model.battery import (capacity_wh, pack_r_ohm, soc_from_ocv_cell,
                                   soc_from_wh, wh_from_soc)
-from .planfile import Plan
+from ser_strategy.plan.planfile import Plan
 
 log = lg.getLogger(__name__)
 
@@ -1183,7 +1183,7 @@ def km_series_from_gps(plan: Plan, gps: pd.DataFrame, index: pd.DatetimeIndex
         return None
     s = pd.Series(kms, index=pd.DatetimeIndex(times))
     s = s[~s.index.duplicated(keep="last")].sort_index()
-    from .planfile import _secs
+    from ser_strategy.plan.planfile import _secs
     x = _secs(s.index)
     xi = _secs(index)
     y = np.interp(xi, x, s.to_numpy(), left=np.nan, right=np.nan)
