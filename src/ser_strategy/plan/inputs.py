@@ -21,8 +21,6 @@ from   zoneinfo import ZoneInfo
 import io
 import json
 import logging as lg
-import os
-import sys
 
 import numpy as np
 import pandas as pd
@@ -42,35 +40,13 @@ RACE_TZ = ZoneInfo("Africa/Johannesburg")   # SAST, UTC+2, no DST
 
 # --------------------------------------------------------------- routes ----
 
-def find_route_dir() -> Path:
-    """Locate strategy-private/route_geojson.
-
-    Same approach as scripts/cache_weather.py: an explicit SSC_ROUTE_DIR
-    wins, otherwise walk upwards until the sibling checkout turns up.
-    Counting parents[n] breaks silently as soon as anything moves.
-    """
-    if env := os.environ.get("SSC_ROUTE_DIR"):
-        return Path(env).expanduser().resolve()
-    for base in Path(__file__).resolve().parents:
-        cand = base / "strategy-private" / "route_geojson"
-        if cand.is_dir():
-            return cand
-    raise FileNotFoundError(
-        "strategy-private/route_geojson not found in any parent of "
-        f"{Path(__file__).resolve()} - set SSC_ROUTE_DIR to point at it")
-
-
 def load_raceconfig():
-    """Import strategy-private's raceconfig module.
+    """The race configuration with its compiled routes (route.raceconfig).
 
-    It lives in a separate checkout and imports its siblings by bare name
-    (`from compile_route import ...`), so its directory has to be on
-    sys.path. Done here, once, rather than in every caller.
+    Imported on demand: it reads race_config.json from the private
+    repository at import time, and the live view must work without it.
     """
-    route_dir = find_route_dir()
-    if str(route_dir) not in sys.path:
-        sys.path.insert(0, str(route_dir))
-    import raceconfig                      # noqa: E402  (path set above)
+    from ser_strategy.route import raceconfig
     return raceconfig
 
 

@@ -32,6 +32,7 @@ import sys
 
 import numpy as np
 
+from ser_strategy import paths
 from ser_strategy.model.battery import capacity_wh
 from ser_strategy.model.coeffs import Battery_coeffs, Car_coeffs
 from ser_strategy.plan import dayplan
@@ -290,12 +291,6 @@ class LoopChoice:
     """
 
     def __init__(self, rc, day: int, name: str = None, route_dir=None):
-        if not hasattr(rc, "loop_spec"):
-            raise SystemExit(
-                "raceconfig.py in strategy-private ist zu alt: es kennt "
-                "loop_spec()/loop_variant() noch nicht. Beide Repos "
-                "zusammen aktualisieren - die Loopauswahl und die freie "
-                "Wende stecken dort.")
         self.rc, self.day = rc, day
         self.spec = rc.loop_spec(day, name)
         self.name = self.spec["name"]
@@ -355,7 +350,7 @@ def load_routes(day: int, loop_name: str = None):
     # answers, not from a compiled column - see attach_roadinfo(). The parts
     # have to be listed in the order raceconfig stitches them, otherwise the
     # mapping is shifted.
-    route_dir = inputs.find_route_dir()
+    route_dir = paths.route_dir()
 
     def geos_for(which):
         spec = rc.config["days"][str(day)]["stages"].get(which)
@@ -514,7 +509,7 @@ def load_morning(day: int, rc, routes: dict, spacing_km: float, car, batt,
 def load_weathers(day: int, day_date, which: tuple, spacing_km: float,
                   loop_stem: str = None):
     """Cached weather for the named route parts. Cache-only, see inputs."""
-    route_dir = inputs.find_route_dir()
+    route_dir = paths.route_dir()
     stems = route_stems(day, loop_stem)
     out = {}
     for w in which:

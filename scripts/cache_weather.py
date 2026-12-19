@@ -26,9 +26,9 @@ trusting.
 from datetime import date, timedelta
 from pathlib import Path
 import logging as lg
-import os
 import sys
 
+from ser_strategy import paths
 from ser_strategy.weather.openmeteo import (
     fetch_weather_along_route, DEFAULT_HOURLY_VARS)
 
@@ -71,25 +71,6 @@ SPACING_KM = 5.0
 # happens to run. Payload is irrelevant at this size. NOTE this value goes
 # into the cache key (it changes the resampled points), so changing it
 # re-fetches everything.
-
-
-def find_route_dir() -> Path:
-    """Locate strategy-private/route_geojson without counting parents[n].
-
-    An explicit SSC_ROUTE_DIR wins; otherwise walk upwards from this file
-    until the sibling checkout turns up. Counting parent levels breaks
-    silently whenever a file moves or a repo is nested one level deeper -
-    which is exactly what happened to the parents[4] in environment.py.
-    """
-    if env := os.environ.get("SSC_ROUTE_DIR"):
-        return Path(env).expanduser().resolve()
-    for base in Path(__file__).resolve().parents:
-        cand = base / "strategy-private" / "route_geojson"
-        if cand.is_dir():
-            return cand
-    raise FileNotFoundError(
-        "strategy-private/route_geojson not found in any parent of "
-        f"{Path(__file__).resolve()} - set SSC_ROUTE_DIR to point at it")
 
 
 def date_for_day(day_n: int) -> date:
@@ -286,7 +267,7 @@ def main(argv=None) -> None:
     if not all(1 <= d <= N_DAYS for d in days):
         raise SystemExit(USAGE)
 
-    route_dir = find_route_dir()
+    route_dir = paths.route_dir()
     log.info(f"routes from {route_dir}")
     for day_n in days:
         cache_day(day_n, route_dir, refresh=refresh, status_only=status_only)

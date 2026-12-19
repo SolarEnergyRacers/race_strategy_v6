@@ -9,6 +9,7 @@ import requests
 import time
 
 
+from ser_strategy import paths
 from ser_strategy.route.geojson import lonlat2angular
 
 if __name__ == "__main__":
@@ -24,21 +25,22 @@ if __name__ == "__main__":
 lg = lg.getLogger(__name__)
 
 
-cachedir = Path(__file__).parent / "valhalla_cache"
 valhalla_url = "https://valhalla1.openstreetmap.de/trace_attributes"
 
+def cache_dir() -> Path:
+    """The Valhalla cache, created on first use.
 
-# -----------------------------------------------------------------------------
-# setup
-
-if not cachedir.is_dir():
-    if cachedir.exists():
-        raise RuntimeError(
-            f"valhalla cache dir {cachedir} exists but is not a directory")
-    lg.info(f"creating valhalla cache '{cachedir}'...")
-    cachedir.mkdir()
-else:
-    lg.info(f"using valhalla cache '{cachedir}'...")
+    It sits with the routes in the private repository: one file per route
+    geojson, named by the sha256 of that file.
+    """
+    d = paths.valhalla_cache_dir()
+    if not d.is_dir():
+        if d.exists():
+            raise RuntimeError(
+                f"valhalla cache dir {d} exists but is not a directory")
+        lg.info(f"creating valhalla cache '{d}'...")
+        d.mkdir(parents=True)
+    return d
 
 
 # -----------------------------------------------------------------------------
@@ -194,7 +196,7 @@ def scan_cache(fps: list[Path]) -> dict:
         elif fp.is_dir():
             ls_fp.extend([f for f in fp.iterdir() if f.is_file()])
 
-    hashset = {f.name for f in cachedir.iterdir()}
+    hashset = {f.name for f in cache_dir().iterdir()}
 
     missing = []
     found = {}
@@ -216,9 +218,9 @@ def scan_cache(fps: list[Path]) -> dict:
 
 def _get_cache(of_hash: str) -> dict|None:
     """read valhalla info dict from cached file on disk if existing"""
-    fn = cachedir / of_hash
+    fn = cache_dir() / of_hash
     if fn.is_file():
-        with (cachedir / of_hash).open('r') as file:
+        with fn.open('r') as file:
             lg.info(f"reading {of_hash} from cache")
             return json.load(file)
     else:
@@ -227,7 +229,7 @@ def _get_cache(of_hash: str) -> dict|None:
 
 def _set_cache(of_hash: str, info: dict) -> None:
     """write valhalla info dict to cache on disk. Cannot overwrite existing"""
-    fn = cachedir / of_hash
+    fn = cache_dir() / of_hash
     if fn.exists():
         raise FileExistsError(f"cannot overwrite hash file '{fn}'")
     with fn.open('w') as file:
@@ -305,9 +307,9 @@ def _get_api(geo: dict):
 
 
 if __name__ == "__main__":
-    ROOT = Path(__file__).parents[3]
+    ROOT = paths.route_dir()
 
-    # scan = scan_cache([ROOT / "data/roadinfo/"])
+    # scan = scan_cache([ROOT])
     # print("missing:")
     # for m in scan["missing"]:
     #     print(f"- {m}")
@@ -322,7 +324,7 @@ if __name__ == "__main__":
     day = 1
 
     n = 1
-    fp = ROOT / f"data/roadinfo/day{day}_route{n}.geojson"
+    fp = ROOT / f"day{day}_route{n}.geojson"
     fig, ax = plt.subplots()
     fig2, ax2 = plt.subplots()
     dist = 0
@@ -331,9 +333,9 @@ if __name__ == "__main__":
         speed = get_speed(info)
         fig, ax = plot_road(fp, speed, min_speed=20, max_speed=120, fig=fig, ax=ax)
         fig2, ax2, dist = plot_altitude(fp, dist, fig2, ax2, label=f"day{day}_{n}")
-        fp = ROOT / f"data/roadinfo/day{day}_route{(n := n+1)}.geojson"
+        fp = ROOT / f"day{day}_route{(n := n+1)}.geojson"
 
-    fp = ROOT / f"data/roadinfo/day{day}_loop.geojson"
+    fp = ROOT / f"day{day}_loop.geojson"
     if fp.is_file():
         info = get_info(fp)
         speed = get_speed(info)
@@ -342,7 +344,7 @@ if __name__ == "__main__":
         fig2, ax2, *_ = plot_altitude(fp, 0, fig2, ax2, label=f"day{day}_L")
 
 
-    fp = ROOT / f"data/roadinfo/manual_day1.geojson"
+    fp = ROOT / f"manual_day1.geojson"
     if fp.is_file():
         info = get_info(fp)
         speed = get_speed(info)
