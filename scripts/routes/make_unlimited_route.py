@@ -181,7 +181,7 @@ def route_request(start: tuple, dest: tuple, via: list) -> dict:
 
 
 def srtm_tiles(latlon: np.ndarray) -> list:
-    """Tile names srtmdata.get_height() will look for."""
+    """Tile names route.srtm.get_height() will look for."""
     out = set()
     for lat, lon in latlon:
         out.add(f"S{int(np.floor(abs(lat))) + 1:02d}"

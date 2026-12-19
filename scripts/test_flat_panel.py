@@ -1,6 +1,6 @@
 """Selbsttest fuer --flat-panel, ohne Routen und ohne Wettercache.
 
-Die echten Routen liegen in `strategy-private` und der Wettercache haengt am
+Die echten Routen liegen in `race_strategy_private_v6` und der Wettercache haengt am
 Tagesdatum, also baut dieser Test beides synthetisch: eine gerade Strecke auf
 konstanter Hoehe und ein RouteWeather mit von Hand gesetztem GHI und GTI. Das
 reicht fuer die Frage, die hier zu pruefen ist - naemlich ob `panel_flat` an

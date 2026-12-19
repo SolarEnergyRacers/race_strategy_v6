@@ -95,7 +95,7 @@ def compile_route(
     else:
         lg.info("OSM altitude not available in geojson")
 
-    # srtmdata wants a third convention: (|lat|, lon), with the S/E
+    # route.srtm wants a third convention: (|lat|, lon), with the S/E
     # hemispheres hardcoded in the SRTM tile names. [:, 1::-1] flips
     # [lon, lat] to (lat, lon), np.abs() drops the southern sign - so
     # this line is only correct south of the equator and east of

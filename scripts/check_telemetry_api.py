@@ -4,12 +4,12 @@
 Rolle im Repo: dieses Skript sagt, was die API TATSAECHLICH liefert - Rohantwort,
 Spalteninventar, Zeitstempel-Kontinuitaet, Wertebereiche, GPS-Spur. Es filtert
 nichts, korrigiert nichts und maskiert nichts. Widerspricht es
-src/data_analysis/telemetry/ser_client.py, gilt dieses Skript, und der Client
+src/ser_strategy/live/ser_client.py, gilt dieses Skript, und der Client
 wird korrigiert.
 
 Deshalb bewusst nur Standardbibliothek: laeuft auf einem frischen Laptop ohne
 venv und ohne pip install, also auch dann, wenn sonst nichts laeuft.
-Keine Importe aus data_analysis - nie welche hinzufuegen.
+Keine Importe aus ser_strategy - nie welche hinzufuegen.
 
 Abgedeckte Endpoints:
     GET /api/timeseries?start&end             CSV, Unix-Sekunden

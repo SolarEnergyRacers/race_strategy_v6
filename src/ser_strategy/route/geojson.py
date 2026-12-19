@@ -282,8 +282,8 @@ def reverse_angular(path: list, origin: list = None):
 
 if __name__ == "__main__":
     import json
-    ROOT = Path(__file__).parents[3]
-    fp = ROOT / "data/roadinfo/test_segment_sasolburg.geojson"
+    from ser_strategy import paths as _paths
+    fp = _paths.route_dir() / "test_segment_sasolburg.geojson"
 
     with open(fp, 'r') as file:
         j = json.load(file)

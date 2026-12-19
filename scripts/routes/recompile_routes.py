@@ -124,7 +124,7 @@ def main(argv=None) -> int:
     if failed:
         print(f"\nFEHLGESCHLAGEN: {', '.join(failed)}")
     print("=" * 78)
-    print("Danach zur Kontrolle: python raceconfig.py "
+    print("Danach zur Kontrolle: python -m ser_strategy.route.raceconfig "
           "(prueft die Laengen gegen official_km)")
     return 1 if failed else 0
 

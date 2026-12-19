@@ -1,6 +1,6 @@
 # `point_strategy.py` — Aufruf und Argumente
 
-Ausgeführt aus `data_analysis/scripts/`. Ohne Argumente wird alles abgefragt,
+Ausgeführt aus `scripts/`. Ohne Argumente wird alles abgefragt,
 mit Argumenten läuft es durch.
 
 Das Wetter kommt **ausschliesslich aus dem Cache**. Ein neuer Abruf ist eine
@@ -154,7 +154,7 @@ Name wie bisher.
 | `--plot` | beide Anzeigen in Fenstern öffnen |
 | `--plot-png [PREFIX]` | zusätzlich als PNG schreiben |
 | `--no-save` | keine Plandateien schreiben (Default: jede machbare Option landet in `plans/`, siehe unten) |
-| `--plans-dir DIR` | Zielordner der Plandateien (Default `data_analysis/plans`, oder `$SSC_PLANS_DIR`) |
+| `--plans-dir DIR` | Zielordner der Plandateien (Default `plans/` im Repo, oder `$SSC_PLANS_DIR`) |
 | `--spacing-km 5.0` | muss zu `cache_weather.py` passen |
 | `-v` | Info-Logging |
 
@@ -298,7 +298,7 @@ verlässliche Information ist dort die **Sollzeit** („bei km 98.6 um 11:14").
 ## Plandateien für die Live-Anzeige
 
 Jeder Lauf schreibt seine machbaren Optionen als Plandateien nach
-`data_analysis/plans/` (im Plan-Modus die eine, in der Optionstabelle jede
+`plans/` (im Plan-Modus die eine, in der Optionstabelle jede
 machbare Zeile). Die Dateien sind selbständig - Trace mit Koordinaten,
 Standphasen, Fahrerwechsel, Startzustand des Packs - und werden von
 `live_strategy.py` im Menü „Plan“ angeboten. Dort wird erst entschieden,
@@ -313,8 +313,8 @@ Siehe `HowTo_live_strategy.md`.
 garantiert einen Cache-Miss — der Wert geht in den Schlüssel ein. Default ist
 bei beiden 5.0.
 
-`SSC_ROUTE_DIR` setzen, falls `strategy-private` nicht als Geschwisterordner
-liegt. Sonst wird der Pfad selbst gefunden.
+`SSC_ROUTE_DIR` setzen, falls `race_strategy_private_v6` nicht als
+Geschwisterordner liegt. Sonst wird der Pfad selbst gefunden.
 
 Nach jedem Routenabruf `cache_weather.py N` laufen lassen, damit der
 Nachtquartierpunkt für Tag N+1 mitkommt. Ohne ihn greift der Rückfall über die
@@ -325,8 +325,7 @@ zu einer früheren passt, zuerst die Kopfzeile vergleichen: steht dort `Panel
 flach`, ist es das.
 
 Selbsttest für den Panelpfad, ohne Routen und ohne Wettercache:
-`python scripts/test_flat_panel.py` (aus `data_analysis/`, mit `src` im
-`PYTHONPATH`).
+`python scripts/test_flat_panel.py` (Paket installiert mit `pip install -e .`).
 
 Für Fenster statt PNG braucht matplotlib ein GUI-Backend. Fehlt es, wird das
 gemeldet und stattdessen PNG geschrieben — unter Windows genügt meist

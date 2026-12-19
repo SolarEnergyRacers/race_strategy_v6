@@ -581,7 +581,7 @@ def parse_args(argv=None):
                         f"(Default {ser_client.DEFAULT_DEVICE!r})")
     p.add_argument("--plan", help="Plandatei beim Start laden")
     p.add_argument("--plans-dir", dest="plans_dir",
-                   help="Ordner der Plandateien (Default: data_analysis/plans "
+                   help="Ordner der Plandateien (Default: <repo>/plans "
                         "oder $SSC_PLANS_DIR)")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--bind", default="0.0.0.0",

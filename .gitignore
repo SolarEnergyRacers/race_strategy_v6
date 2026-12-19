@@ -1,3 +1,7 @@
 __pycache__/
 *.egg-info/
 .ipynb_checkpoints/
+
+# lokale Daten, nie versioniert (siehe src/ser_strategy/paths.py)
+/cache/
+/plans/

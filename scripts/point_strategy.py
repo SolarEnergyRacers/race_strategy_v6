@@ -726,7 +726,7 @@ def parse_args(argv=None):
                         "live_strategy.py sie zur Auswahl anbietet")
     g.add_argument("--plans-dir", dest="plans_dir", metavar="DIR",
                    help="Zielordner der Plandateien (Default: "
-                        "data_analysis/plans, oder $SSC_PLANS_DIR)")
+                        "<repo>/plans, oder $SSC_PLANS_DIR)")
     g.add_argument("--spacing-km", type=float, default=5.0,
                    dest="spacing_km",
                    help="muss dem Wert in cache_weather.py entsprechen, "

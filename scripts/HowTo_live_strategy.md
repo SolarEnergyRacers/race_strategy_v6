@@ -6,7 +6,7 @@ Fahrerwechsel, Energie Ist gegen Plan, Sonne Ist gegen Prognose. Die Seite
 rechnet **nichts neu** — ein neuer Plan entsteht mit `point_strategy.py` und
 wird dann bewusst ausgewählt.
 
-Ausgeführt aus `data_analysis/scripts/`.
+Ausgeführt aus `scripts/`.
 
 ---
 
@@ -41,7 +41,7 @@ beim Packzustand, mit dem der Plan gerechnet wurde. Solange das läuft, steht
 | `--host HOST:PORT` | live_monitoring, Default `localhost:5240` |
 | `--device NAME` | GPS-Gerätename des Autos in der App, Default `honor`. Ohne den richtigen Namen mischen sich Auto und Begleitfahrzeug. Auf der Seite jederzeit umstellbar |
 | `--plan DATEI` | Plandatei beim Start laden (sonst im Browser wählen) |
-| `--plans-dir DIR` | Ordner der Plandateien (Default `data_analysis/plans`, oder `$SSC_PLANS_DIR`) |
+| `--plans-dir DIR` | Ordner der Plandateien (Default `plans/` im Repo, oder `$SSC_PLANS_DIR`) |
 | `--port 8765` | Port der Webseite |
 | `--bind 0.0.0.0` | Adresse; `127.0.0.1`, wenn nur der Laptop selbst zugreifen soll |
 | `--interval 1.0` | Abfrageintervall in Sekunden |
@@ -398,7 +398,7 @@ python live_strategy.py --host localhost:5240 --device honor \
 Attrappe in Planzeit sendet. Derselbe Mechanismus taugt später für die
 Wiedergabe eines aufgezeichneten Renntags gegen seinen Plan.
 
-**Offline-Prüfungen** (kein Netz, kein Wettercache, keine strategy-private):
+**Offline-Prüfungen** (kein Netz, kein Wettercache, keine privaten Routendaten):
 ```
 python test_live_offline.py
 ```

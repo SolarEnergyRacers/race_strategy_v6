@@ -2,7 +2,7 @@
 
     python scripts/test_live_offline.py
 
-No network, no weather cache, no strategy-private: the plan is built here
+No network, no weather cache, no private route data: the plan is built here
 from a synthetic straight road, so every number has a known answer. The
 checks that matter most are the ones that once failed silently - the
 datetime unit in the km lookup, the loop-pass projection, the out-of-order

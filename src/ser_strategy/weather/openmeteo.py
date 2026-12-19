@@ -12,6 +12,7 @@ import pandas as pd
 import requests
 
 
+from ser_strategy import paths
 from ser_strategy.weather.sun_angles import *
 from ser_strategy.route.geojson import resolve_geo_to_coords, lonlat2angular
 
@@ -88,7 +89,7 @@ def air_density(altitude_m, temp_c, pressure_msl_pa=101325.0):
 # -----------------------------------------------------------------------------
 # weather (Open-Meteo) - setup
 
-cachedir = Path(__file__).parent / "weather_cache"
+cachedir = paths.weather_cache_dir()
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE_URL  = "https://archive-api.open-meteo.com/v1/archive"
 
@@ -157,7 +158,7 @@ if not cachedir.is_dir():
         raise RuntimeError(
             f"weather cache dir {cachedir} exists but is not a directory")
     lg.info(f"creating weather cache '{cachedir}'...")
-    cachedir.mkdir()
+    cachedir.mkdir(parents=True)
 else:
     lg.info(f"using weather cache '{cachedir}'...")
 
@@ -787,10 +788,9 @@ def _fetch_weather_batch(
 
 if __name__ == "__main__":
     # demo: full-day weather along day N's ToControlStop + loop
-    GITHUB_ROOT = Path(__file__).parents[5]  # .../Documents/GitHub
     day_n = 1
     target_date = date.today()
-    fp = GITHUB_ROOT / "strategy-private" / "route_geojson" / f"day{day_n}_route1.geojson"
+    fp = paths.route_dir() / f"day{day_n}_route1.geojson"
     if fp.is_file():
         rw = fetch_weather_along_route(fp, target_date, spacing_km=5.0)
         print(f"{len(rw.distance_km)} points, "

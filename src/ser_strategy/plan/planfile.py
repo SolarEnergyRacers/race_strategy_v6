@@ -6,7 +6,7 @@ the car is moving - so every evaluated plan is written to a file, and the
 live view picks one of them. Nothing is recomputed on the live side: a plan
 file is self-contained (trace with coordinates, standing phases, driver
 changes, the pack state it was built on) and needs neither the weather
-cache nor strategy-private to be read.
+cache nor the private route data to be read.
 
 Why a file and not an in-process hand-over: the strategist only knows AFTER
 a run which option is the one to drive, and the run happens on whichever
@@ -14,10 +14,9 @@ machine has the weather cache. Writing every feasible option costs a few
 hundred kB per run and makes "take option 4 from the 12:53 run" a menu
 choice instead of a re-run.
 
-The projection helpers live here and not in compile_route.py on purpose:
+The projection helpers live here and not in route/compile.py on purpose:
 the live view must work from the plan file alone, without importing the
-route toolchain (which needs strategy-private, an SRTM directory and a
-localconfig.json on the machine).
+route toolchain (which needs race_strategy_private_v6 on the machine).
 """
 
 from __future__ import annotations
@@ -27,7 +26,6 @@ from   datetime import datetime, timedelta, timezone
 from   pathlib import Path
 import json
 import logging as lg
-import os
 
 import numpy as np
 import pandas as pd
@@ -74,11 +72,9 @@ REGULATED_STOP_MINUTES = {"control": 30.0, "loop": 5.0, "turnaround": 5.0}
 
 
 def default_plans_dir() -> Path:
-    """Where plan files go: $SSC_PLANS_DIR, else data_analysis/plans/."""
-    if env := os.environ.get("SSC_PLANS_DIR"):
-        return Path(env).expanduser()
-    # .../data_analysis/src/data_analysis/strategy/planfile.py -> data_analysis/
-    return Path(__file__).resolve().parents[3] / "plans"
+    """Where plan files go: $SSC_PLANS_DIR, else <repo>/plans/."""
+    from ser_strategy import paths
+    return paths.plans_dir()
 
 
 def _utc(t):

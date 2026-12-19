@@ -1,6 +1,6 @@
 """Compile one route geojson into compiled/<name>.pkl, non-interactively.
 
-Same thing compile_route.py's __main__ block does, minus the plots and the
+Same thing route/compile.py's __main__ block does, minus the plots and the
 overwrite prompt, so it can be run the evening the Golden Envelope arrives:
 
     (aus race_strategy_v6/scripts/routes, Daten in race_strategy_private_v6)
