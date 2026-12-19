@@ -6,7 +6,7 @@ konstanter Hoehe und ein RouteWeather mit von Hand gesetztem GHI und GTI. Das
 reicht fuer die Frage, die hier zu pruefen ist - naemlich ob `panel_flat` an
 JEDEM Halt ankommt und nicht nur an denen, an die man beim Einbau gedacht hat.
 
-    python scripts/test_flat_panel.py
+    python tests/test_flat_panel.py   (oder: pytest)
 
 Bewusst kein pytest: das Skript soll im Begleitfahrzeug auf einem Laptop ohne
 Testumgebung laufen koennen.
@@ -14,10 +14,13 @@ Testumgebung laufen koennen.
 
 from   dataclasses import dataclass
 from   datetime import datetime, timedelta
+from   pathlib import Path
 from   zoneinfo import ZoneInfo
 import sys
 
 import logging as lg
+
+_SCRIPTS = str(Path(__file__).resolve().parents[1] / "scripts")
 
 import numpy as np
 import pandas as pd
@@ -311,7 +314,7 @@ def main() -> int:
           f"{charge_wh(last_fl)[0]:.0f} Wh vs {charge_wh(last_ai)[0]:.0f} Wh")
 
     # CLI parsing
-    sys.path.insert(0, "scripts")
+    sys.path.insert(0, _SCRIPTS)
     import point_strategy as ps
     for word, want in (("aus", (True, None)), ("ausgerichtet", (True, None)),
                        ("flach", (False, None)), ("flat", (False, None)),
@@ -388,3 +391,8 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def test_flat_panel():
+    """pytest: alle Pruefungen oben muessen bestehen."""
+    assert main() == 0

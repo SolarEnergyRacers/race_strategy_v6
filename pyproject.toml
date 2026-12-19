@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ser-strategy"
-version = "0.1.0"
+version = "0.2.0"
 description = "Strategie-Software Sasol Solar Challenge (Solar Energy Racers)"
-readme = ""
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "matplotlib",
@@ -14,7 +14,17 @@ dependencies = [
     "pandas",
     "requests",
     "scipy",
+    # zoneinfo braucht unter Windows die Zeitzonendaten als Paket
+    "tzdata; sys_platform == 'win32'",
 ]
+
+[project.optional-dependencies]
+# Tooltips in den Plot-Fenstern von point_strategy.py --plot
+plots = ["mplcursors"]
+dev = ["pytest"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

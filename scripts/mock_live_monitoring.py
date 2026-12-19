@@ -37,9 +37,6 @@ import urllib.parse
 import numpy as np
 import pandas as pd
 
-_SRC = Path(__file__).resolve().parents[1] / "src"
-if str(_SRC) not in sys.path:
-    sys.path.insert(0, str(_SRC))
 
 from ser_strategy.model.coeffs import Battery_coeffs             # noqa: E402
 from ser_strategy.model.battery import terminal_voltage       # noqa: E402

@@ -1,0 +1,532 @@
+[
+ {
+  "name": "tag1_0800_to_control_km0_plan",
+  "args": [
+   "--day",
+   "1",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "2909",
+   "--time",
+   "08:00",
+   "--no-flat-panel",
+   "--plan",
+   "0"
+  ],
+  "source_plan": "tag1_0800_to_control_km0_0loops_20260910T184524.json"
+ },
+ {
+  "name": "tag1_0920_to_control_km0_plan",
+  "args": [
+   "--day",
+   "1",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "2909",
+   "--time",
+   "09:20",
+   "--no-flat-panel",
+   "--plan",
+   "4"
+  ],
+  "source_plan": "tag1_0920_to_control_km0_4loops_20260908T064137.json"
+ },
+ {
+  "name": "tag1_1115_to_control_km81_plan",
+  "args": [
+   "--day",
+   "1",
+   "--part",
+   "to_control",
+   "--km",
+   "81",
+   "--wh",
+   "2600",
+   "--time",
+   "11:15",
+   "--no-flat-panel",
+   "--plan",
+   "4"
+  ],
+  "source_plan": "tag1_1115_to_control_km81_4loops_20260908T065208.json"
+ },
+ {
+  "name": "tag2_0800_to_control_km0_plan",
+  "args": [
+   "--day",
+   "2",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "2909",
+   "--time",
+   "08:00",
+   "--no-flat-panel",
+   "--plan",
+   "0"
+  ],
+  "source_plan": "tag2_0800_to_control_km0_0loops_20260910T182352.json"
+ },
+ {
+  "name": "tag2_0820_to_control_km0_plan",
+  "args": [
+   "--day",
+   "2",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "2909",
+   "--time",
+   "08:20",
+   "--no-flat-panel",
+   "--plan",
+   "0"
+  ],
+  "source_plan": "tag2_0820_to_control_km0_0loops_20260910T152153.json"
+ },
+ {
+  "name": "tag2_0830_to_control_km0_plan",
+  "args": [
+   "--day",
+   "2",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "2909",
+   "--time",
+   "08:30",
+   "--flat-panel",
+   "--plan",
+   "1"
+  ],
+  "source_plan": "tag2_0830_to_control_km0_1loops_flach_20260911T063450.json"
+ },
+ {
+  "name": "tag2_1030_loop_km0_plan",
+  "args": [
+   "--day",
+   "2",
+   "--part",
+   "loop",
+   "--km",
+   "0",
+   "--wh",
+   "2581",
+   "--time",
+   "10:30",
+   "--leg",
+   "out",
+   "--loops-done",
+   "0",
+   "--flat-panel",
+   "--plan",
+   "2"
+  ],
+  "source_plan": "tag2_1030_loop_km0_2loops_flach_20260911T074823.json"
+ },
+ {
+  "name": "tag3_1430_loop_km0_plan",
+  "args": [
+   "--day",
+   "3",
+   "--part",
+   "loop",
+   "--km",
+   "0",
+   "--wh",
+   "2743",
+   "--time",
+   "14:30",
+   "--leg",
+   "out",
+   "--loops-done",
+   "0",
+   "--flat-panel",
+   "--plan",
+   "0"
+  ],
+  "source_plan": "tag3_1430_loop_km0_0loops_flach_20260912T111920.json"
+ },
+ {
+  "name": "tag3_1455_to_finish_km0_plan",
+  "args": [
+   "--day",
+   "3",
+   "--part",
+   "to_finish",
+   "--km",
+   "0",
+   "--wh",
+   "2606",
+   "--time",
+   "14:55",
+   "--flat-panel",
+   "--plan",
+   "0"
+  ],
+  "source_plan": "tag3_1455_to_finish_km0_0loops_flach_20260912T123308.json"
+ },
+ {
+  "name": "tag4_0800_to_control_km0_table",
+  "args": [
+   "--day",
+   "4",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "2909",
+   "--time",
+   "08:00",
+   "--flat-panel"
+  ],
+  "source_plan": "tag4_0800_to_control_km0_0loops_flach_20260912T192352.json"
+ },
+ {
+  "name": "tag4_0937_to_control_km80_plan",
+  "args": [
+   "--day",
+   "4",
+   "--part",
+   "to_control",
+   "--km",
+   "80",
+   "--wh",
+   "1650",
+   "--time",
+   "09:37",
+   "--flat-panel",
+   "--plan",
+   "3"
+  ],
+  "source_plan": "tag4_0937_to_control_km80_3loops_flach_20260913T073709.json"
+ },
+ {
+  "name": "tag4_1210_to_control_km196_plan",
+  "args": [
+   "--day",
+   "4",
+   "--part",
+   "to_control",
+   "--km",
+   "196",
+   "--wh",
+   "1650",
+   "--time",
+   "12:10",
+   "--flat-panel",
+   "--plan",
+   "3"
+  ],
+  "source_plan": "tag4_1210_to_control_km196_3loops_flach_20260913T100432.json"
+ },
+ {
+  "name": "tag4_1410_to_finish_km0_plan",
+  "args": [
+   "--day",
+   "4",
+   "--part",
+   "to_finish",
+   "--km",
+   "0",
+   "--wh",
+   "2600",
+   "--time",
+   "14:10",
+   "--flat-panel",
+   "--plan",
+   "0"
+  ],
+  "source_plan": "tag4_1410_to_finish_km0_0loops_flach_20260913T120828.json"
+ },
+ {
+  "name": "tag5_0800_to_control_km0_table",
+  "args": [
+   "--day",
+   "5",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "2700",
+   "--time",
+   "08:00",
+   "--flat-panel"
+  ],
+  "source_plan": "tag5_0800_to_control_km0_0loops_flach_20260913T105351.json"
+ },
+ {
+  "name": "tag5_1200_to_finish_km0_plan",
+  "args": [
+   "--day",
+   "5",
+   "--part",
+   "to_finish",
+   "--km",
+   "0",
+   "--wh",
+   "1800",
+   "--time",
+   "12:00",
+   "--flat-panel",
+   "--plan",
+   "0"
+  ],
+  "source_plan": "tag5_1200_to_finish_km0_0loops_flach_20260914T084924.json"
+ },
+ {
+  "name": "tag5_1250_to_finish_km0_plan",
+  "args": [
+   "--day",
+   "5",
+   "--part",
+   "to_finish",
+   "--km",
+   "0",
+   "--wh",
+   "2200",
+   "--time",
+   "12:50",
+   "--flat-panel",
+   "--plan",
+   "0"
+  ],
+  "source_plan": "tag5_1250_to_finish_km0_0loops_flach_20260914T102253.json"
+ },
+ {
+  "name": "tag5_1315_loop_km0_plan",
+  "args": [
+   "--day",
+   "5",
+   "--part",
+   "loop",
+   "--km",
+   "0",
+   "--wh",
+   "2200",
+   "--time",
+   "13:15",
+   "--leg",
+   "out",
+   "--loops-done",
+   "0",
+   "--flat-panel",
+   "--plan",
+   "0"
+  ],
+  "source_plan": "tag5_1315_loop_km0_0loops_flach_20260914T110455.json"
+ },
+ {
+  "name": "tag6_0800_to_control_km0_table",
+  "args": [
+   "--day",
+   "6",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "1800",
+   "--time",
+   "08:00",
+   "--flat-panel"
+  ],
+  "source_plan": "tag6_0800_to_control_km0_0loops_flach_20260914T074017.json"
+ },
+ {
+  "name": "tag6_1415_loop_km0_table",
+  "args": [
+   "--day",
+   "6",
+   "--part",
+   "loop",
+   "--km",
+   "0",
+   "--wh",
+   "2422",
+   "--time",
+   "14:15",
+   "--leg",
+   "out",
+   "--loops-done",
+   "0",
+   "--no-flat-panel"
+  ],
+  "source_plan": "tag6_1415_loop_km0_wende12km_20260915T112342.json"
+ },
+ {
+  "name": "tag6_1415_to_control_km305_table",
+  "args": [
+   "--day",
+   "6",
+   "--part",
+   "to_control",
+   "--km",
+   "305",
+   "--wh",
+   "1716",
+   "--time",
+   "14:15",
+   "--no-flat-panel"
+  ],
+  "source_plan": "tag6_1415_to_control_km305_wende59km_20260915T111655.json"
+ },
+ {
+  "name": "tag7_0800_to_control_km0_table",
+  "args": [
+   "--day",
+   "7",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "3000",
+   "--time",
+   "08:00",
+   "--flat-panel"
+  ],
+  "source_plan": "tag7_0800_to_control_km0_0loops_flach_20260914T074529.json"
+ },
+ {
+  "name": "tag7_1300_to_control_km260_table",
+  "args": [
+   "--day",
+   "7",
+   "--part",
+   "to_control",
+   "--km",
+   "260",
+   "--wh",
+   "1361",
+   "--time",
+   "13:00",
+   "--flat-panel"
+  ],
+  "source_plan": "tag7_1300_to_control_km260_0loops_flach_20260916T100908.json"
+ },
+ {
+  "name": "tag7_1404_loop_km0_plan",
+  "args": [
+   "--day",
+   "7",
+   "--part",
+   "loop",
+   "--km",
+   "0",
+   "--wh",
+   "1700",
+   "--time",
+   "14:04",
+   "--leg",
+   "out",
+   "--loops-done",
+   "0",
+   "--flat-panel",
+   "--plan",
+   "1"
+  ],
+  "source_plan": "tag7_1404_loop_km0_1loops_flach_20260916T120215.json"
+ },
+ {
+  "name": "tag7_1404_to_control_km260_table",
+  "args": [
+   "--day",
+   "7",
+   "--part",
+   "to_control",
+   "--km",
+   "260",
+   "--wh",
+   "1700",
+   "--time",
+   "14:04",
+   "--flat-panel"
+  ],
+  "source_plan": "tag7_1404_to_control_km260_0loops_flach_20260916T120128.json"
+ },
+ {
+  "name": "tag8_0800_to_control_km0_table",
+  "args": [
+   "--day",
+   "8",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "3000",
+   "--time",
+   "08:00",
+   "--flat-panel"
+  ],
+  "source_plan": "tag8_0800_to_control_km0_0loops_flach_20260914T074835.json"
+ },
+ {
+  "name": "tag8_0900_to_control_km0_table",
+  "args": [
+   "--day",
+   "8",
+   "--part",
+   "to_control",
+   "--km",
+   "0",
+   "--wh",
+   "2500",
+   "--time",
+   "09:00",
+   "--flat-panel"
+  ],
+  "source_plan": "tag8_0900_to_control_km0_0loops_flach_20260917T051235.json"
+ },
+ {
+  "name": "tag8_1125_to_control_km179_table",
+  "args": [
+   "--day",
+   "8",
+   "--part",
+   "to_control",
+   "--km",
+   "179",
+   "--wh",
+   "400",
+   "--time",
+   "11:25",
+   "--flat-panel"
+  ],
+  "source_plan": "tag8_1125_to_control_km179_0loops_flach_20260917T070454.json"
+ },
+ {
+  "name": "tag8_1230_to_finish_km0_plan",
+  "args": [
+   "--day",
+   "8",
+   "--part",
+   "to_finish",
+   "--km",
+   "0",
+   "--wh",
+   "2000",
+   "--time",
+   "12:30",
+   "--flat-panel",
+   "--plan",
+   "0"
+  ],
+  "source_plan": "tag8_1230_to_finish_km0_0loops_flach_20260917T050641.json"
+ }
+]

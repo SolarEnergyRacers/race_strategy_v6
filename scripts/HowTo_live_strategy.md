@@ -400,7 +400,7 @@ Wiedergabe eines aufgezeichneten Renntags gegen seinen Plan.
 
 **Offline-Prüfungen** (kein Netz, kein Wettercache, keine privaten Routendaten):
 ```
-python test_live_offline.py
+pytest      (aus dem Repo-Root, prüft tests/)
 ```
 
 ---

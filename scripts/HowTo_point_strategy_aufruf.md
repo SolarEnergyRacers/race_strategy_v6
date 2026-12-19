@@ -325,7 +325,7 @@ zu einer früheren passt, zuerst die Kopfzeile vergleichen: steht dort `Panel
 flach`, ist es das.
 
 Selbsttest für den Panelpfad, ohne Routen und ohne Wettercache:
-`python scripts/test_flat_panel.py` (Paket installiert mit `pip install -e .`).
+`pytest tests/test_flat_panel.py` (Paket installiert mit `pip install -e .`).
 
 Für Fenster statt PNG braucht matplotlib ein GUI-Backend. Fehlt es, wird das
 gemeldet und stattdessen PNG geschrieben — unter Windows genügt meist

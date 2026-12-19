@@ -1,6 +1,6 @@
 """Offline checks for the live view: plan file, projection, ETA, tracker.
 
-    python scripts/test_live_offline.py
+    python tests/test_live_offline.py   (oder: pytest)
 
 No network, no weather cache, no private route data: the plan is built here
 from a synthetic straight road, so every number has a known answer. The
@@ -18,9 +18,6 @@ import tempfile
 import numpy as np
 import pandas as pd
 
-_SRC = Path(__file__).resolve().parents[1] / "src"
-if str(_SRC) not in sys.path:
-    sys.path.insert(0, str(_SRC))
 
 from ser_strategy.model.coeffs import Battery_coeffs                  # noqa
 from ser_strategy.model.battery import capacity_wh, terminal_voltage  # noqa
@@ -617,3 +614,8 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def test_live_offline():
+    """pytest: alle Pruefungen oben muessen bestehen."""
+    assert main() == 0
