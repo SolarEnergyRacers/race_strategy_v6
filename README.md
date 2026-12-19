@@ -59,5 +59,6 @@ pytest
 
 `tests/test_regression.py` rechnet 28 Szenarien aus dem Rennen nach und
 vergleicht sie exakt mit der Referenz in
-`race_strategy_private_v6/regression/reference/`. Ohne privates Repo wird er
+`race_strategy_private_v6/regression/reference.zip` (oder dem entpackten
+Ordner `reference/`). Ohne privates Repo wird er
 übersprungen.

@@ -20,7 +20,8 @@ Rennen Plan und Telemetrie.
 - Installieren: `pip install -e ".[dev,plots]"`
 - Tests: `pytest` (Regression läuft ~1 min, braucht das private Repo)
 - Neue Referenz nur nach einer **gewollten** Änderung der Zahlen:
-  `python tests/regression/make_reference.py ../race_strategy_private_v6/regression/reference`
+  `python tests/regression/make_reference.py ../race_strategy_private_v6/regression/reference`,
+  danach als `reference.zip` packen (so liegt sie im privaten Repo)
 
 ## Arbeitsweise
 
