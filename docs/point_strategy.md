@@ -305,7 +305,7 @@ Standphasen, Fahrerwechsel, Startzustand des Packs - und werden von
 welcher gefahren wird; deshalb schreibt der Lauf alle und nicht nur die
 beste. Aufrufe, die man nicht behalten will, bekommen `--no-save`.
 
-Siehe `HowTo_live_strategy.md`.
+Siehe `live_strategy.md`.
 
 ## Stolperstellen
 
