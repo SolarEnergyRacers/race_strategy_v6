@@ -56,9 +56,11 @@ def test_reference_scenarios(tmp_path):
         ref = (inner[0] if len(inner) == 1 and inner[0].name == "reference"
                else tmp_path / "ref")
     new = tmp_path / "new"
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
     subprocess.run([sys.executable, str(HERE / "make_reference.py"),
-                    str(new)], check=True, stdout=subprocess.DEVNULL)
+                    str(new)], check=True, stdout=subprocess.DEVNULL, env=env)
     r = subprocess.run([sys.executable, str(HERE / "compare.py"),
                         str(ref), str(new)],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, encoding="utf-8",
+                       env=env)
     assert r.returncode == 0, r.stdout[-3000:]

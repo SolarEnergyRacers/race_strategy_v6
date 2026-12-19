@@ -65,7 +65,8 @@ for sc in sorted(p.name for p in ref.iterdir() if p.is_dir()):
         problems.append("fehlt im neuen Lauf")
     else:
         for f in ("returncode.txt", "stdout.txt"):
-            a, b = norm_text((r / f).read_text()), norm_text((n / f).read_text())
+            a = norm_text((r / f).read_text(encoding="utf-8"))
+            b = norm_text((n / f).read_text(encoding="utf-8"))
             if a != b:
                 al, bl = a.splitlines(), b.splitlines()
                 for i, (x, y) in enumerate(zip(al, bl)):
@@ -79,8 +80,8 @@ for sc in sorted(p.name for p in ref.iterdir() if p.is_dir()):
         if set(rp) != set(np_):
             problems.append(f"Plandateien verschieden: {sorted(set(rp) ^ set(np_))}")
         for k in sorted(set(rp) & set(np_)):
-            d = first_diff(strip(json.loads(rp[k].read_text())),
-                           strip(json.loads(np_[k].read_text())))
+            d = first_diff(strip(json.loads(rp[k].read_text(encoding="utf-8"))),
+                           strip(json.loads(np_[k].read_text(encoding="utf-8"))))
             if d:
                 problems.append(f"{k}: {d}")
     if problems:
