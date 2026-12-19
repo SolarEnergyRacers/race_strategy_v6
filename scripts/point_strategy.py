@@ -45,12 +45,22 @@ PART_CHOICES = ("to_control", "loop", "to_finish")
 # Which geojson stem belongs to which part, per day. Mirrors
 # scripts/cache_weather.py: day 1 is the odd one out because route1..3 are
 # intermediate stages of the manual route.
-def route_stems(day: int) -> dict:
+#
+# `loop_stem` overrides the loop entry. A day can carry two loops that are
+# not the same road at all - day 6 has the published 18.2 km loop and the
+# Unlimited Loop on the R355 - and then the weather of one says nothing
+# about the other. The stem comes from the route file named in
+# race_config.json, so a new variant needs no change here.
+def route_stems(day: int, loop_stem: str = None) -> dict:
     if day == 1:
-        return {"to_control": "manual_day1", "loop": "day1_loop",
-                "to_finish": "day1_route4"}
-    return {"to_control": f"day{day}_route1", "loop": f"day{day}_loop",
-            "to_finish": f"day{day}_route2"}
+        out = {"to_control": "manual_day1", "loop": "day1_loop",
+               "to_finish": "day1_route4"}
+    else:
+        out = {"to_control": f"day{day}_route1", "loop": f"day{day}_loop",
+               "to_finish": f"day{day}_route2"}
+    if loop_stem:
+        out["loop"] = loop_stem
+    return out
 
 
 # ------------------------------------------------------------------- input ----
@@ -268,8 +278,69 @@ def resolve_start_time(args, day_date: date) -> datetime:
 
 # ------------------------------------------------------------------- loader ----
 
-def load_routes(day: int):
-    """Compiled routes of a day - no weather, no network, no cache."""
+class LoopChoice:
+    """Which loop is being planned, and how to build it for a turnaround.
+
+    Exists because a variable turnaround makes the loop route a FUNCTION of
+    the decision instead of a fixed input. `build(km)` hands back the
+    out-and-back for a given turnaround, so the search in dayplan can walk
+    over distances without knowing anything about race_config.json.
+    """
+
+    def __init__(self, rc, day: int, name: str = None, route_dir=None):
+        if not hasattr(rc, "loop_spec"):
+            raise SystemExit(
+                "raceconfig.py in strategy-private ist zu alt: es kennt "
+                "loop_spec()/loop_variant() noch nicht. Beide Repos "
+                "zusammen aktualisieren - die Loopauswahl und die freie "
+                "Wende stecken dort.")
+        self.rc, self.day = rc, day
+        self.spec = rc.loop_spec(day, name)
+        self.name = self.spec["name"]
+        self.stem = str(self.spec["route"]).replace(".geojson.pkl", "")
+        self.route_dir = route_dir
+        self.variable = bool(rc.is_variable(day, self.name))
+        self.exclusive = bool(rc.is_exclusive(day, self.name))
+        self.hold_min = float(rc.turnaround_hold(day, self.name))
+        self.lo_km, self.hi_km = (x / 1e3
+                                  for x in rc.turnaround_range(day, self.name))
+
+    @property
+    def rules(self) -> "dayplan.LoopRules":
+        return dayplan.LoopRules(hold_min=self.hold_min)
+
+    def build2(self, turnaround_km: float, back_km: float):
+        """The driven route when only part of the way back is driven.
+
+        `back_km == turnaround_km` is the ordinary out-and-back; less means
+        the car is loaded onto the trailer that far back down the road.
+        """
+        return self.rc.loop_variant(self.day, self.name, turnaround_km * 1e3,
+                                    back_km * 1e3)
+
+    def build(self, turnaround_km: float = None):
+        """The driven out-and-back route for this turnaround."""
+        m = None if turnaround_km is None else turnaround_km * 1e3
+        route = self.rc.loop_variant(self.day, self.name, m)
+        # road_class comes from the cached Valhalla answer for the FULL
+        # one-way file, and the mapping is point-for-point. A truncated
+        # variant has fewer nodes, so the mapping no longer fits and
+        # attach_roadinfo() would warn on every step of a search. The
+        # column is display-only (the assumed speed limit in the plots),
+        # so it is simply left out there.
+        full = m is None or m >= self.hi_km * 1e3 - 1.0
+        if full and self.route_dir is not None:
+            fp = self.route_dir / f"{self.stem}.geojson"
+            if fp.is_file():
+                return inputs.attach_roadinfo(route, fp, mirror_tail=True)
+        return route
+
+
+def load_routes(day: int, loop_name: str = None):
+    """Compiled routes of a day - no weather, no network, no cache.
+
+    Returns (raceconfig, routes, LoopChoice|None).
+    """
     rc = inputs.load_raceconfig()
     routes = {}
     for which in ("to_control", "to_finish"):
@@ -301,26 +372,28 @@ def load_routes(day: int):
         if g:
             routes[which] = inputs.attach_roadinfo(routes[which], g)
 
+    choice = None
     if rc.loops_pending(day):
         log.warning("Tag %d: Loop noch nicht veroeffentlicht - 0 Loops ist "
                     "hier keine Aussage ueber den Tag", day)
     else:
+        names = rc.loop_names(day)
+        if loop_name is None and len(names) > 1:
+            # Until now the first variant was taken silently. On day 4 and 5
+            # that is the long loop, which is at least a defensible default;
+            # on day 6 the two variants are 18.2 km and up to 220 km, and
+            # picking one without saying so would be a lie by omission.
+            log.warning("Tag %d hat mehrere Loops %s - ohne --loop wird %r "
+                        "genommen", day, names, names[0])
         try:
-            day_loops = rc.loops(day)
+            choice = LoopChoice(rc, day, loop_name, route_dir)
+            routes["loop"] = choice.build()
+        except KeyError as e:
+            raise SystemExit(str(e))
         except FileNotFoundError as e:
             log.warning("Tag %d: Loop-Route fehlt: %s", day, e)
-            day_loops = {}
-        if day_loops:
-            name = next(iter(day_loops))
-            loop_fp = route_dir / f"{route_stems(day)['loop']}.geojson"
-            routes["loop"] = (
-                inputs.attach_roadinfo(day_loops[name], loop_fp,
-                                       mirror_tail=True)
-                if loop_fp.is_file() else day_loops[name])
-            if len(day_loops) > 1:
-                log.info("Tag %d hat %d Loop-Varianten, benutzt wird %r",
-                         day, len(day_loops), name)
-    return rc, routes
+            choice = None
+    return rc, routes, choice
 
 
 def parts_needed(part: str) -> tuple:
@@ -413,7 +486,7 @@ def load_morning(day: int, rc, routes: dict, spacing_km: float, car, batt,
     if weather is None:
         # older caches: take the next day's first route point instead
         try:
-            _, nxt_routes = load_routes(nxt)
+            _, nxt_routes, _ = load_routes(nxt)
             if "to_control" not in nxt_routes:
                 return None, (why or f"Tag {nxt}: Route noch nicht "
                                      f"veroeffentlicht")
@@ -436,10 +509,11 @@ def load_morning(day: int, rc, routes: dict, spacing_km: float, car, batt,
         return None, f"nicht berechenbar ({type(e).__name__}: {str(e)[:70]})"
 
 
-def load_weathers(day: int, day_date, which: tuple, spacing_km: float):
+def load_weathers(day: int, day_date, which: tuple, spacing_km: float,
+                  loop_stem: str = None):
     """Cached weather for the named route parts. Cache-only, see inputs."""
     route_dir = inputs.find_route_dir()
-    stems = route_stems(day)
+    stems = route_stems(day, loop_stem)
     out = {}
     for w in which:
         fp = route_dir / f"{stems[w]}.geojson"
@@ -506,6 +580,14 @@ def _env_flat_panel() -> bool:
         "1", "true", "yes", "ja", "on")
 
 
+def _hm_min(td) -> str:
+    """'1:05 h' for a timedelta, for one line of prose."""
+    if td is None:
+        return "0 min"
+    m = int(round(td.total_seconds() / 60))
+    return f"{m} min" if m < 60 else f"{m//60}:{m%60:02d} h"
+
+
 def parse_args(argv=None):
     p = argparse.ArgumentParser(
         description=__doc__,
@@ -551,7 +633,53 @@ def parse_args(argv=None):
                         "(z. B. von Hand aufgebockt). Tagsueber bleibt es "
                         "flach")
 
+    g = p.add_argument_group("Loop")
+    g.add_argument("--loop", metavar="NAME",
+                   help="welcher Loop des Tages. Tag 6 hat 'loop' (die "
+                        "veroeffentlichten 18.2 km) und 'unlimited' (die "
+                        "Special Stage auf der R355, bis 110 km hinaus). "
+                        "Ohne Angabe der erste Eintrag, mit Warnung wenn es "
+                        "mehrere gibt")
+    g.add_argument("--turnaround-km", type=float, dest="turnaround_km",
+                   metavar="KM",
+                   help="nur fuer einen Loop mit freier Wende: so weit "
+                        "hinausfahren und dort wenden. Ohne diese Angabe "
+                        "sucht das Skript die weiteste machbare Wende und "
+                        "zeigt die Tabelle darunter")
+    g.add_argument("--trailer", action="store_true",
+                   help="auch Plaene pruefen, bei denen der Rueckweg nur "
+                        "teilweise gefahren und der Rest getrailert wird. "
+                        "Nach 2.32.6 wird bis zur Ziellinie getrailert und "
+                        "erst innerhalb 500 m abgeladen; das Sternchen nach "
+                        "3.2.8 ist ohnehin gesetzt, also zaehlt jeder "
+                        "gefahrene Kilometer")
+    g.add_argument("--back-km", type=float, dest="back_km", metavar="KM",
+                   help="zusammen mit --turnaround-km: so viele km vom "
+                        "Rueckweg selbst fahren, den Rest trailern")
+    g.add_argument("--trailer-kmh", type=float, default=70.0,
+                   dest="trailer_kmh", metavar="KMH",
+                   help="Schnitt des Haengers auf der R355 (Default 70). "
+                        "Die eine Zahl, die noch nicht gemessen ist - sie "
+                        "steht in jeder Ausgabe, die davon abhaengt")
+    g.add_argument("--trailer-load-min", type=float, default=15.0,
+                   dest="trailer_load", metavar="MIN",
+                   help="Verladen des Fahrzeugs in Minuten (Default 15)")
+    g.add_argument("--trailer-unload-min", type=float, default=10.0,
+                   dest="trailer_unload", metavar="MIN",
+                   help="Abladen am Ziel in Minuten (Default 10)")
+    g.add_argument("--turnaround-steps", type=int, default=6,
+                   dest="turnaround_steps", metavar="N",
+                   help="wie viele Stuetzstellen die Wendetabelle zeigt "
+                        "(Default 6). Die Tabelle ist die eigentliche "
+                        "Ausgabe - entschieden wird unterwegs, nicht hier")
+
     g = p.add_argument_group("Modus")
+    g.add_argument("--arrive-early", type=float, default=0.0,
+                   dest="arrive_early", metavar="MIN",
+                   help="so viele Minuten vor der Deadline ankommen. Beim "
+                        "Unlimited Loop dringend zu empfehlen: die Wende ist "
+                        "nicht rueckgaengig zu machen, und 10 Minuten Puffer "
+                        "sind rund 12 km Wendedistanz")
     g.add_argument("--plan", type=int, metavar="N",
                    help="Fahrplan fuer N verbleibende Loops statt der "
                         "Optionstabelle")
@@ -624,7 +752,7 @@ def main(argv=None) -> int:
     day_date = date.fromisoformat(rc.config["days"][str(day)]["date"])
     t_start, t_deadline = rc.day_window(day)
 
-    rc, routes = load_routes(day)
+    rc, routes, loop = load_routes(day, args.loop)
     if not routes:
         raise SystemExit(f"Tag {day}: keine Route verfuegbar - Blind Stage "
                          f"noch nicht veroeffentlicht?")
@@ -637,7 +765,8 @@ def main(argv=None) -> int:
         args, rc, day, routes, notes)
 
     which = tuple(w for w in parts_needed(part) if w in routes)
-    weathers = load_weathers(day, day_date, which, args.spacing_km)
+    weathers = load_weathers(day, day_date, which, args.spacing_km,
+                             loop_stem=(loop.stem if loop else None))
     parts = {w: (routes[w], weathers[w].weather) for w in which
              if w in weathers}
     if part not in parts:
@@ -737,7 +866,23 @@ def main(argv=None) -> int:
     # flag cannot reach the options table but miss the plan mode
     ev = dict(extra_stops=extra_stops, driver_changes=forced_dc,
               auto_driver_change=not args.no_auto_dc,
-              panel_flat=args.flat_panel)
+              panel_flat=args.flat_panel,
+              arrive_early=timedelta(minutes=args.arrive_early),
+              loop_rules=(loop.rules if loop else None))
+
+    if loop is not None and loop.exclusive and args.plan not in (None, 0, 1):
+        log.warning("Loop %r ersetzt die anderen Loops des Tages und ist als "
+                    "EIN Hin und Zurueck beschrieben - --plan %d rechnet "
+                    "mehrere davon", loop.name, args.plan)
+    if args.back_km is not None and args.turnaround_km is None:
+        raise SystemExit("--back-km braucht --turnaround-km: wie weit selbst "
+                         "zurueckgefahren wird, haengt daran, wie weit "
+                         "hinausgefahren wurde")
+    if args.turnaround_km is not None and (loop is None or not loop.variable):
+        raise SystemExit(
+            "--turnaround-km gilt nur fuer einen Loop mit freier Wende. "
+            + (f"Loop {loop.name!r} hat eine feste Wende."
+               if loop else "Dieser Tag hat keinen Loop."))
 
     print()
     print(f"=== Tag {day}, {day_date:%d.%m.%Y}, Fenster "
@@ -787,6 +932,102 @@ def main(argv=None) -> int:
         print(report.plan_text(opt, state))
         plotted = opt
         to_save = [(opt, "plan")]
+    elif loop is not None and loop.variable:
+        # A loop whose turnaround is chosen, not published: the day 6
+        # Unlimited Loop. "How many loops" has no answer here - the question
+        # is how far out, and it is a continuum.
+        n = 1 if args.plan is None else args.plan
+        if args.turnaround_km is not None and args.back_km is not None:
+            trailer = dayplan.TrailerRules(
+                kmh=args.trailer_kmh, load_min=args.trailer_load,
+                unload_min=args.trailer_unload)
+            opt = dayplan.evaluate_partial(
+                state, parts, loop.build2, args.turnaround_km, args.back_km,
+                car, batt, trailer, **ev)
+            print(f"\nLoop {loop.name!r}, Wende bei {args.turnaround_km:.1f} "
+                  f"km, davon {args.back_km:.1f} km selbst zurueck, "
+                  f"{opt.trailer_km:.1f} km auf dem Haenger "
+                  f"({_hm_min(opt.trailer_time)})")
+            print(report.plan_text(opt, state))
+            plotted = opt
+            to_save = [(opt, "plan")]
+        elif args.turnaround_km is not None:
+            opt = dayplan.evaluate_turnaround(
+                state, parts, loop.build, args.turnaround_km, car, batt, n,
+                **ev)
+            print(f"\nLoop {loop.name!r}, Wende bei {args.turnaround_km:.1f} "
+                  f"km ab Kontrollstopp")
+            print(report.plan_text(opt, state))
+            plotted = opt
+            to_save = [(opt, "plan")]
+        elif args.trailer:
+            trailer = dayplan.TrailerRules(
+                kmh=args.trailer_kmh, load_min=args.trailer_load,
+                unload_min=args.trailer_unload)
+            print(f"\nLoop {loop.name!r} mit Haenger: {loop.lo_km:.1f} bis "
+                  f"{loop.hi_km:.1f} km hinaus, Rueckweg so weit wie er "
+                  f"reicht")
+            km_max, _ = dayplan.max_turnaround(
+                state, parts, loop.build, loop.lo_km, loop.hi_km, car, batt,
+                n_loops=1, **ev)
+            steps = max(int(args.turnaround_steps), 2)
+            lo = km_max if km_max is not None else loop.lo_km
+            # Scanned from the round trip limit upwards: below it the whole
+            # way back can be driven anyway, and trailering can only lose.
+            ds = [round(lo + (loop.hi_km - lo) * i / (steps - 1), 1)
+                  for i in range(steps)]
+            ds = sorted(set(ds))
+            rows = dayplan.trailer_plans(state, parts, loop.build2, ds, car,
+                                         batt, trailer, **ev)
+            best = dayplan.best_plan(rows)
+            ceiling = None
+            if best is not None:
+                mc, _ = load_morning(day, rc, routes, args.spacing_km, car,
+                                     batt, best[2].end_wh,
+                                     tracked=_morning_tracked(args))
+                if mc is not None:
+                    ceiling = mc.wh_max_arrival
+            print(report.trailer_table(rows, batt, trailer,
+                                       cap_km=loop.hi_km, ceiling_wh=ceiling))
+            plotted = best[2] if best else None
+            to_save = [(o, "table") for _, b, o in rows
+                       if b is not None and o.feasible]
+
+        else:
+            print(f"\nLoop {loop.name!r}: freie Wende, {loop.lo_km:.1f} bis "
+                  f"{loop.hi_km:.1f} km ab Kontrollstopp"
+                  + (f", {loop.hold_min:.0f} min Wendehalt"
+                     if loop.hold_min else ""))
+            km_max, best = dayplan.max_turnaround(
+                state, parts, loop.build, loop.lo_km, loop.hi_km, car, batt,
+                n_loops=n, **ev)
+            if km_max is None:
+                print(f"\nSchon die kuerzeste Wende ({loop.lo_km:.1f} km) "
+                      f"ist nicht machbar: {best.reason}")
+                rows = [(loop.lo_km, best)]
+            else:
+                steps = max(int(args.turnaround_steps), 2)
+                kms = [round(km_max * (i + 1) / steps, 1)
+                       for i in range(steps)]
+                # one row past the limit, for the same reason options()
+                # prints one: "scheitert an der Zeit" and "scheitert an der
+                # Energie" ask for opposite reactions
+                if km_max < loop.hi_km - 1.0:
+                    kms.append(round(min(km_max + 5.0, loop.hi_km), 1))
+                rows = dayplan.turnaround_options(
+                    state, parts, loop.build, kms, car, batt, n_loops=n, **ev)
+            ceiling = None
+            if km_max is not None:
+                mc, _ = load_morning(day, rc, routes, args.spacing_km, car,
+                                     batt, best.end_wh,
+                                     tracked=_morning_tracked(args))
+                if mc is not None:
+                    ceiling = mc.wh_max_arrival
+            print(report.turnaround_table(rows, batt, cap_km=loop.hi_km,
+                                          ceiling_wh=ceiling))
+            plotted = best if (km_max is not None and best.feasible) else None
+            to_save = [(o, "table") for _, o in rows if o.feasible]
+
     elif args.plan is not None:
         opt = dayplan.evaluate(state, parts, args.plan, car, batt, **ev)
         print(report.plan_text(opt, state))
@@ -815,6 +1056,10 @@ def main(argv=None) -> int:
         regulated = {"control": float(rc.config.get("control_stop_minutes",
                                                     30)),
                      "loop": float(rc.config.get("loop_stop_minutes", 5))}
+        # The turnaround halt is a property of the LOOP, not of the day, so
+        # it comes from the loop entry and not from the top of the config.
+        if loop is not None and loop.hold_min:
+            regulated["turnaround"] = float(loop.hold_min)
         written = []
         for o, mode in to_save:
             if o.feasible and o.trace is not None:

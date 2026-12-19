@@ -55,6 +55,16 @@ ROUTE_PARTS = {1: ["manual_day1", "day1_loop", "day1_route4"]}
 for _n in range(2, N_DAYS + 1):
     ROUTE_PARTS[_n] = [f"day{_n}_route1", f"day{_n}_loop", f"day{_n}_route2"]
 
+# Day 6 carries a second, entirely different loop: the Unlimited Loop of the
+# Team Notice, out on the R355 towards Kleinsee. Its weather has nothing to
+# do with the published 18.2 km loop's, so it needs its own fetch.
+#
+# The name must contain "loop": overnight_point() below picks the last
+# non-loop stem as the place the car spends the night, and without the
+# marker the night would be placed at the coast instead of in Springbok -
+# which would then be used for the morning window of day 7.
+ROUTE_PARTS[6].append("day6_unlimited_loop")
+
 SPACING_KM = 5.0
 # Open-Meteo's own model grid is ~9-25 km, so 5 km oversamples it - which is
 # the point: it makes the result independent of where in a grid cell the route

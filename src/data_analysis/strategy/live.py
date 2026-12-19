@@ -773,14 +773,27 @@ class LiveTracker:
         for lg_ in self._legs:
             if lg_["km_end"] > km_now + 0.05 and lg_["leg"].startswith("Loop"):
                 pass    # loop ends coincide with the loop stops above
-        fin = {"type": "finish", "kind": "finish", "name": "Ziel",
+        # A plan that ends on the trailer ends where the car is LOADED,
+        # not at the finish line. Calling that "Ziel" would report the hour
+        # on the trailer as spare time, and the deadline is about the
+        # finish line - so the trailer time is added before the comparison
+        # and the row says what it really is.
+        tr_km = self.plan.meta.get("trailer_km")
+        tr_s = float(self.plan.meta.get("trailer_time_s") or 0.0)
+        on_trailer = bool(tr_km) and tr_s > 0
+        fin = {"type": "finish", "kind": "finish",
+               "name": "Verladen" if on_trailer else "Ziel",
                **self._eta(now, km_now, self.plan.total_km, extra_s)}
         # the one deadline that costs: minutes past the official finish
         # time at the pace the plan assumes from here
         t_dl = pd.Timestamp(self.plan.meta["t_deadline"])
-        t_live = now + pd.Timedelta(seconds=fin["travel_s"] or 0)
+        t_live = now + pd.Timedelta(seconds=(fin["travel_s"] or 0) + tr_s)
         fin["deadline"] = _to_local(t_dl)
         fin["late_min"] = _f((t_live - t_dl).total_seconds() / 60.0, 1)
+        if on_trailer:
+            fin["trailer_km"] = _f(float(tr_km), 1)
+            fin["trailer_min"] = _f(tr_s / 60.0, 0)
+            fin["t_home"] = _to_local(t_live)
         out.append(fin)
         out.sort(key=lambda d: d["dist_km"] if d.get("dist_km") is not None
                  else 1e9)

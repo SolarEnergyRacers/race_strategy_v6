@@ -64,6 +64,18 @@ LOOP_STOP_TRACKED    = timedelta(minutes=5)
 # minutes standing is enough time to aim a panel by hand and a five minute
 # loop break is not. See StopSpec.tracked_against().
 
+# A halt AT the turnaround of a loop, where the rules put one. The day 6
+# Unlimited Loop has five minutes during which no team member may touch the
+# vehicle (Team Notice, "Turnaround Procedure"), so unlike a loop stop the
+# panel cannot be aimed by hand and the halt is flat throughout.
+#
+# Not a loop stop and not interchangeable with one: the loop stop is served
+# at the control stop, this one happens up to 110 km away in the veld. Left
+# out of the plan it buys a turnaround roughly six kilometres too far out -
+# five minutes of window at 70 km/h, counted twice because the distance is
+# driven out and back.
+TURNAROUND_HOLD_LABEL = "Wendehalt"
+
 # A driver may not sit at the wheel for more than two hours at a stretch.
 # The change costs five minutes and the panel stays flat - nobody sets it
 # up for five minutes. Any other halt also counts as a break, so the
@@ -230,6 +242,63 @@ def _as_stop_specs(items) -> list:
 
 
 @dataclass
+class LoopRules:
+    """How THIS day's loop is driven, beyond its route.
+
+    Two things vary between loops and neither is a property of the route
+    file. `hold_min` is a mandatory halt at the turnaround - zero for the
+    published loops, five minutes for the day 6 Unlimited Loop.
+    `stop_after_last` decides whether a loop stop follows the final loop.
+
+    `stop_after_last=None` means "decide from the day": a loop stop is
+    served BEFORE a loop attempt (Sporting Regulation 2.29.5), so where the
+    day ends with the loop - day 6, whose control stop and finish line are
+    the same place - there is no attempt left to stop for, and the halt is
+    dropped. Where a run to the finish follows, the count is the same
+    either way and the existing placement stands; changing it mid-race
+    would move every other day's plan for nothing.
+    """
+    hold_min: float = 0.0
+    hold_label: str = TURNAROUND_HOLD_LABEL
+    stop_after_last: bool = None
+    # Where the turnaround sits, in metres along the loop route. None means
+    # the middle, which is right for every symmetric out-and-back. It stops
+    # being right the moment the return leg is shortened because the car is
+    # loaded onto the trailer out on the road - and a turnaround halt in the
+    # wrong place moves both the five minutes and the coordinates of the
+    # only point on the day where a decision gets made.
+    turn_m: float = None
+
+
+def _split_drive(route: pd.DataFrame, at_m: float) -> tuple:
+    """Cut a driving route in two at `at_m`, snapped to the nearest node.
+
+    Same snapping as _splice_stops(), and for the same reason: an
+    interpolated stub divides a finite energy by a vanishing time and
+    poisons the SoC trace from there on. Returns (head, tail); either can
+    be None if the cut falls outside the route.
+    """
+    if not (0.0 < at_m < float(route.index[-1])):
+        return (route, None) if at_m >= float(route.index[-1]) else (None, route)
+    i = int(np.searchsorted(route.index, at_m, side="right")) - 1
+    i = min(max(i, 1), len(route) - 2)
+    local = float(route.index[i])
+    head = route[route.index <= local].copy()
+    head.iloc[-1, head.columns.get_indexer(["azimuth", "distance"])] = np.nan
+    return head, route_from(route, local)
+
+
+def _hold_leg(rules: LoopRules, route_head: pd.DataFrame,
+              n: int = None) -> "Leg":
+    """The halt at a turnaround. Always flat - see TURNAROUND_HOLD_LABEL."""
+    node = route_head.iloc[-1]
+    name = rules.hold_label + (f" {n}" if n is not None else "")
+    return Leg(name, "stop", duration=timedelta(minutes=rules.hold_min),
+               tracked_for=timedelta(0),
+               lat=float(node["latitude"]), lon=float(node["longitude"]))
+
+
+@dataclass
 class Leg:
     """One piece of the remaining day."""
     name: str
@@ -273,13 +342,15 @@ def _tracked(nominal: timedelta, panel_flat: bool) -> timedelta:
 
 
 def build_legs(state, parts: dict, n_loops: int,
-               extra_stops: list = None, panel_flat: bool = False) -> list:
+               extra_stops: list = None, panel_flat: bool = False,
+               loop_rules: LoopRules = None) -> list:
     """Order the remaining legs of the day for a given loop count.
 
     `parts` maps 'to_control' / 'loop' / 'to_finish' to (route, weather)
     pairs, as produced by load_day(). `n_loops` counts loops still to be
     driven, not loops in total. `panel_flat` says the panel is never aimed;
-    every halt then charges at GHI instead of tracked GTI.
+    every halt then charges at GHI instead of tracked GTI. `loop_rules`
+    carries what the day's loop demands beyond its route - see LoopRules.
 
     A day can be entered at three points, and the sequence differs for each:
     before the control stop the mandatory stop is still ahead, on a loop the
@@ -287,6 +358,7 @@ def build_legs(state, parts: dict, n_loops: int,
     after the control stop only the run to the finish is left.
     """
     legs = []
+    rules = loop_rules or LoopRules()
 
     if state.part == "to_control":
         route, weather = parts["to_control"]
@@ -295,26 +367,51 @@ def build_legs(state, parts: dict, n_loops: int,
         legs.append(Leg("Kontrollstopp", "stop", duration=CONTROL_STOP,
                         tracked_for=_tracked(CONTROL_STOP_TRACKED,
                                              panel_flat)))
-        _append_loops(legs, parts, n_loops, panel_flat)
-        _append_to_finish(legs, parts)
+        _append_loops(legs, parts, n_loops, panel_flat, rules)
+        has_finish = _append_to_finish(legs, parts)
 
     elif state.part == "loop":
         route, weather = parts["loop"]
-        # the rest of the loop currently being driven is mandatory
-        legs.append(Leg("Loop (laufend, Rest)", "drive",
-                        route_from(route, state.km_in_part * 1e3), weather))
+        # The rest of the loop currently being driven is mandatory. On a
+        # loop with a turnaround halt the remainder may still contain the
+        # turnaround - it does exactly when the car is on the way out - and
+        # then the halt is still owed.
+        rest = route_from(route, state.km_in_part * 1e3)
+        turn_abs = (rules.turn_m if rules.turn_m is not None
+                    else float(route.index[-1]) / 2.0)
+        turn_m = turn_abs - state.km_in_part * 1e3
+        head = tail = None
+        if rules.hold_min > 0 and turn_m > 0:
+            head, tail = _split_drive(rest, turn_m)
+        if head is not None and tail is not None:
+            legs.append(Leg("Loop (laufend, Hinweg)", "drive", head, weather))
+            legs.append(_hold_leg(rules, head))
+            legs.append(Leg("Loop (laufend, Rueckweg)", "drive", tail,
+                            weather))
+        else:
+            legs.append(Leg("Loop (laufend, Rest)", "drive", rest, weather))
         legs.append(Leg("Loopstopp", "stop", duration=LOOP_STOP,
                         tracked_for=_tracked(LOOP_STOP_TRACKED, panel_flat)))
-        _append_loops(legs, parts, n_loops, panel_flat)
-        _append_to_finish(legs, parts)
+        _append_loops(legs, parts, n_loops, panel_flat, rules)
+        has_finish = _append_to_finish(legs, parts)
 
     elif state.part == "to_finish":
         route, weather = parts["to_finish"]
         legs.append(Leg("FromControlStop", "drive",
                         route_from(route, state.km_in_part * 1e3), weather))
+        has_finish = True
 
     else:
         raise ValueError(f"unknown part {state.part!r}")
+
+    # A loop stop is served before a loop attempt, not after the last one.
+    # Only acted on where the day ENDS with the loop; elsewhere the count is
+    # the same either way and the placement stays as it was.
+    keep_last = (rules.stop_after_last if rules.stop_after_last is not None
+                 else has_finish)
+    if not keep_last and legs and legs[-1].kind == "stop" \
+            and legs[-1].name.startswith("Loopstopp"):
+        legs.pop()
 
     specs = _as_stop_specs(extra_stops)
     if specs:
@@ -335,27 +432,47 @@ def build_legs(state, parts: dict, n_loops: int,
 
 
 def _append_loops(legs: list, parts: dict, n_loops: int,
-                  panel_flat: bool = False) -> None:
+                  panel_flat: bool = False,
+                  rules: LoopRules = None) -> None:
     if n_loops <= 0:
         return
     if "loop" not in parts:
         raise SystemExit("this day has no loop route (not published yet?) - "
                          "cannot plan loops")
+    rules = rules or LoopRules()
     route, weather = parts["loop"]
+    # The loop route is the outbound leg plus itself reversed, so the
+    # turnaround is at half its length by construction (raceconfig.loops()).
+    head = tail = None
+    if rules.hold_min > 0:
+        turn_m = (rules.turn_m if rules.turn_m is not None
+                  else float(route.index[-1]) / 2.0)
+        head, tail = _split_drive(route, turn_m)
+        if head is None or tail is None:
+            # the whole loop lies on one side of the turnaround: an
+            # out-only run (b = 0) has no return leg to split off
+            head = tail = None
     for k in range(n_loops):
-        legs.append(Leg(f"Loop {k+1}", "drive", route, weather))
+        if head is None:
+            legs.append(Leg(f"Loop {k+1}", "drive", route, weather))
+        else:
+            legs.append(Leg(f"Loop {k+1} (Hinweg)", "drive", head, weather))
+            legs.append(_hold_leg(rules, head, k + 1))
+            legs.append(Leg(f"Loop {k+1} (Rueckweg)", "drive", tail, weather))
         legs.append(Leg(f"Loopstopp {k+1}", "stop", duration=LOOP_STOP,
                         tracked_for=_tracked(LOOP_STOP_TRACKED, panel_flat)))
 
 
-def _append_to_finish(legs: list, parts: dict) -> None:
+def _append_to_finish(legs: list, parts: dict) -> bool:
+    """Append the run to the finish. False if the day has none."""
     if "to_finish" not in parts:
         # day 6: the control stop IS the nightly stop, there is no run out
         log.info("no 'to_finish' stage for this day - the control stop is "
                  "the end of the day")
-        return
+        return False
     route, weather = parts["to_finish"]
     legs.append(Leg("FromControlStop", "drive", route, weather))
+    return True
 
 
 def _splice_stops(legs: list, specs: list, panel_flat: bool = False) -> list:
@@ -461,6 +578,11 @@ class DayOption:
     stand_extra: timedelta = None        # leftover time parked before the line
     floor_released: bool = False         # 50 km/h given up to reach the finish
     panel_flat: bool = False             # panel never aimed, halts at GHI
+    turnaround_km: float = None          # loop turnaround, where it is chosen
+    back_km: float = None                # of it, driven back under own power
+    trailer_km: float = None             # the rest, on the trailer
+    trailer_time: timedelta = None       # load + drive + unload
+    loop_name: str = None                # which loop variant was planned
 
     def wh_loss_note(self) -> str:
         """One line about the pack overflowing, for a plot title."""
@@ -476,7 +598,8 @@ def evaluate(state, parts: dict, n_loops: int, car: Car_coeffs,
              driver_changes: list = None,
              auto_driver_change: bool = True,
              v_floor: bool = True,
-             panel_flat: bool = False) -> DayOption:
+             panel_flat: bool = False,
+             loop_rules: LoopRules = None) -> DayOption:
     """Plan the rest of the day, keeping to the 50 km/h floor if possible.
 
     Two passes at most. The first holds the regulation floor: leftover time
@@ -492,13 +615,15 @@ def evaluate(state, parts: dict, n_loops: int, car: Car_coeffs,
     opt = _evaluate_with_changes(state, parts, n_loops, car, batt,
                                  extra_stops, arrive_early, driver_changes,
                                  auto_driver_change, v_floor=v_floor,
-                                 panel_flat=panel_flat)
+                                 panel_flat=panel_flat,
+                                 loop_rules=loop_rules)
     if v_floor and not opt.feasible and opt.reason.startswith("Energie"):
         log.info("50-km/h-Boden aufgegeben: mit ihm reicht die Energie nicht")
         alt = _evaluate_with_changes(state, parts, n_loops, car, batt,
                                      extra_stops, arrive_early,
                                      driver_changes, auto_driver_change,
-                                     v_floor=False, panel_flat=panel_flat)
+                                     v_floor=False, panel_flat=panel_flat,
+                                     loop_rules=loop_rules)
         alt.floor_released = True
         if alt.feasible:
             return alt
@@ -510,7 +635,8 @@ def _evaluate_with_changes(state, parts: dict, n_loops: int,
                            car: Car_coeffs, batt: Battery_coeffs,
                            extra_stops, arrive_early, driver_changes,
                            auto_driver_change, v_floor: bool,
-                           panel_flat: bool = False) -> DayOption:
+                           panel_flat: bool = False,
+                           loop_rules: LoopRules = None) -> DayOption:
     """Can the rest of the day be driven with `n_loops` loops still to go?
 
     The plan uses the WHOLE remaining time window. That is deliberate: for a
@@ -537,7 +663,7 @@ def _evaluate_with_changes(state, parts: dict, n_loops: int,
     for _ in range(12):
         opt = _evaluate_once(state, parts, n_loops, car, batt,
                              fixed + placed, arrive_early, v_floor,
-                             panel_flat)
+                             panel_flat, loop_rules)
         if not opt.feasible or opt.trace is None:
             break
         if not timed_done:
@@ -619,9 +745,11 @@ def _evaluate_once(state, parts: dict, n_loops: int, car: Car_coeffs,
                    batt: Battery_coeffs, stops: list,
                    arrive_early: timedelta,
                    v_floor: bool = True,
-                   panel_flat: bool = False) -> DayOption:
+                   panel_flat: bool = False,
+                   loop_rules: LoopRules = None) -> DayOption:
     """One pass: fixed set of standing phases, one speed allocation."""
-    legs = build_legs(state, parts, n_loops, stops, panel_flat=panel_flat)
+    legs = build_legs(state, parts, n_loops, stops, panel_flat=panel_flat,
+                      loop_rules=loop_rules)
     drive_legs = [l for l in legs if l.kind == "drive"]
     stop_time = sum((l.duration for l in legs if l.kind == "stop"),
                     timedelta(0))
@@ -1086,6 +1214,291 @@ def sweep_stop(state, parts: dict, n_loops: int, car: Car_coeffs,
         if not opt.feasible:
             break
     return out
+
+
+# ------------------------------------------------------ variable turnaround ----
+#
+# The day 6 Unlimited Loop replaces "how many loops" with "how far out". That
+# is one continuous decision instead of a count, and it needs a different
+# search - but not a different model: a turnaround is just a shorter loop
+# route, and everything above works on it unchanged.
+
+def with_loop(parts: dict, route: pd.DataFrame) -> dict:
+    """`parts` with the loop replaced, keeping its weather.
+
+    The weather can stay: RouteWeather.at() looks up by coordinate, not by
+    distance along the route, so one cached fetch of the full outbound leg
+    serves every turnaround and both directions of travel.
+    """
+    weather = parts["loop"][1] if "loop" in parts else None
+    out = dict(parts)
+    out["loop"] = (route, weather)
+    return out
+
+
+@dataclass
+class Turnaround:
+    """The pack at the turnaround, planned and required.
+
+    Two different numbers, and the difference is the whole decision:
+
+      `soc` is what the PLAN expects there. It depends on how fast the car
+      was driven to get there, so it is a prediction and nothing more.
+
+      `soc_floor` is what is REQUIRED there - read off the wh_floor curve,
+      i.e. the energy below which Springbok can no longer be reached even
+      at minimum speed. It does not care how the car got there, which is
+      what makes it the number to say out loud on the radio.
+
+    Between them lies the margin. The plan can be missed; the floor cannot.
+    """
+    time: object
+    soc: float
+    wh: float
+    km: float
+    wh_floor: float = None
+    soc_floor: float = None
+
+    @property
+    def margin_wh(self) -> float:
+        if self.wh_floor is None:
+            return None
+        return self.wh - self.wh_floor
+
+
+def turnaround_soc(opt: DayOption, batt: Battery_coeffs = None,
+                   label: str = TURNAROUND_HOLD_LABEL) -> Turnaround:
+    """The pack at the first turnaround halt of a plan, or None.
+
+    This is the number the crew actually needs. The plan says "turn at
+    km 74"; the car cannot measure that against anything until it knows
+    what the pack has to read when it gets there.
+    """
+    if opt.trace is None:
+        return None
+    rows = opt.trace[opt.trace["leg"].astype(str).str.startswith(label)]
+    if rows.empty:
+        return None
+    r = rows.iloc[0]
+    wh_floor = float(r["wh_floor"]) if "wh_floor" in rows.columns else None
+    # Wh -> SoC through the OCV integral, never by proportion: the curve is
+    # flat over most of its range, and a linear reading of it is several
+    # percent out exactly where the decision is close.
+    soc_floor = (soc_from_wh(batt, wh_floor)
+                 if (wh_floor is not None and batt is not None) else None)
+    return Turnaround(
+        time=r["time"], soc=float(r["soc"]), wh=float(r["wh_remaining"]),
+        km=float(r["km_total"]), wh_floor=wh_floor,
+        soc_floor=None if soc_floor is None else float(soc_floor))
+
+
+def evaluate_turnaround(state, parts: dict, loop_for, km: float,
+                        car: Car_coeffs, batt: Battery_coeffs,
+                        n_loops: int = 1, **kw) -> DayOption:
+    """evaluate() for one turnaround distance. `loop_for(km) -> route`."""
+    opt = evaluate(state, with_loop(parts, loop_for(km)), n_loops, car, batt,
+                   **kw)
+    opt.turnaround_km = float(km)
+    return opt
+
+
+def turnaround_options(state, parts: dict, loop_for, km_values,
+                       car: Car_coeffs, batt: Battery_coeffs,
+                       n_loops: int = 1, **kw) -> list:
+    """Evaluate a list of turnaround distances. Returns [(km, DayOption)].
+
+    Unlike options(), this does NOT stop at the first infeasible row. The
+    reader is choosing a point on a continuum and needs to see where it
+    stops working, and by how much - "110 km fails on energy by 200 Wh" and
+    "110 km fails on time by 40 minutes" call for different answers.
+    """
+    out = []
+    for km in km_values:
+        try:
+            out.append((float(km),
+                        evaluate_turnaround(state, parts, loop_for, km, car,
+                                            batt, n_loops, **kw)))
+        except (SystemExit, ValueError) as e:
+            log.warning("Wende %.1f km nicht rechenbar: %s", km, e)
+    return out
+
+
+def max_turnaround(state, parts: dict, loop_for, lo_km: float, hi_km: float,
+                   car: Car_coeffs, batt: Battery_coeffs,
+                   n_loops: int = 1, tol_km: float = 0.5, **kw) -> tuple:
+    """Farthest feasible turnaround, by bisection. Returns (km, DayOption).
+
+    Feasibility falls off monotonically with distance: the time window is
+    fixed, so a turnaround further out means both more time and more energy
+    for the same day. That is what makes bisection legitimate here, and it
+    is worth saying out loud - the same trick on the LOOP COUNT would be
+    wrong, because a loop is a discrete jump and the table is read for the
+    reasons a row fails, not only for the last row that works.
+
+    Returns (None, DayOption) when even `lo_km` fails, with the option kept
+    so the caller can say why.
+    """
+    lo = evaluate_turnaround(state, parts, loop_for, lo_km, car, batt,
+                             n_loops, **kw)
+    if not lo.feasible:
+        return None, lo
+    hi = evaluate_turnaround(state, parts, loop_for, hi_km, car, batt,
+                             n_loops, **kw)
+    if hi.feasible:
+        return hi_km, hi                      # the rule binds, not the car
+
+    a, b, best = lo_km, hi_km, lo
+    while b - a > tol_km:
+        m = 0.5 * (a + b)
+        opt = evaluate_turnaround(state, parts, loop_for, m, car, batt,
+                                  n_loops, **kw)
+        if opt.feasible:
+            a, best = m, opt
+        else:
+            b = m
+    return a, best
+
+
+# ------------------------------------------------------------------ trailer ----
+#
+# The return leg does not have to be driven. Sporting Regulation 2.32.6 lets
+# a vehicle that left the control stop be trailered to the finish line and
+# offloaded within 500 m of it, and 3.2.8's asterisk is spent the first time
+# a team trailers at all. From then on the objective is bare: kilometres
+# driven before the finish line closes, the rest transported.
+#
+# That turns one decision into two - how far out (d), and how much of it to
+# drive back (b <= d) - and the trade is not obvious. The outbound leg to the
+# coast is nearly free: 1000 m of descent RETURNS about 470 Wh, while the
+# climb back COSTS about 696 Wh, a quarter of the pack. So when energy binds,
+# driving out further and loading up buys kilometres. When time binds it does
+# the opposite, because the trailer ride occupies window that could have been
+# driven in.
+#
+# Modelled as a DEADLINE SHIFT rather than as a leg, which is exact here: the
+# car is switched off on the trailer and collects nothing (confirmed by the
+# team - the panel is not exposed while loaded), so the trailer consumes time
+# and nothing else. Everything the energy model does stays untouched.
+
+@dataclass
+class TrailerRules:
+    """Time cost of putting the car on the trailer and driving it home.
+
+    Measured by the team, not assumed: 15 minutes to load, 10 to offload.
+    `kmh` is the one number still open - the R355's surface decides it - so
+    it is a parameter with a stated default and it gets printed with every
+    plan that depends on it.
+    """
+    kmh: float = 70.0
+    load_min: float = 15.0
+    unload_min: float = 10.0
+    # The array collects nothing while the car is loaded. Kept as a field so
+    # the assumption is visible in the plan rather than buried in a comment,
+    # and so it can be revisited without hunting through the code.
+    charges: bool = False
+
+    def time_for(self, km: float) -> timedelta:
+        """Load + drive + offload for `km` on the trailer. Zero for zero km.
+
+        Zero and not "just the handling": if the car drives the whole way
+        back there is no loading at all, and that discontinuity is the
+        reason a full return leg is often worth more than it looks.
+        """
+        if km <= 1e-6:
+            return timedelta(0)
+        return timedelta(minutes=self.load_min + self.unload_min
+                         + 60.0 * km / self.kmh)
+
+
+def evaluate_partial(state, parts: dict, loop_for, d_km: float, b_km: float,
+                     car: Car_coeffs, batt: Battery_coeffs,
+                     trailer: TrailerRules = None,
+                     loop_rules: LoopRules = None,
+                     arrive_early: timedelta = timedelta(0),
+                     **kw) -> DayOption:
+    """Drive out `d_km`, drive `b_km` of it back, trailer the rest.
+
+    `loop_for(d, b) -> route`. b == d is the ordinary out-and-back and costs
+    no trailer time at all.
+    """
+    trailer = trailer or TrailerRules()
+    rules = replace(loop_rules or LoopRules(), turn_m=d_km * 1e3)
+    tr_km = max(d_km - b_km, 0.0)
+    extra = trailer.time_for(tr_km)
+
+    opt = evaluate(state, with_loop(parts, loop_for(d_km, b_km)), 1, car,
+                   batt, arrive_early=arrive_early + extra,
+                   loop_rules=rules, **kw)
+    opt.turnaround_km, opt.back_km = float(d_km), float(b_km)
+    opt.trailer_km, opt.trailer_time = float(tr_km), extra
+    return opt
+
+
+def max_return(state, parts: dict, loop_for, d_km: float,
+               car: Car_coeffs, batt: Battery_coeffs,
+               trailer: TrailerRules = None, tol_km: float = 1.0,
+               **kw) -> tuple:
+    """Most of `d_km` that can be driven back. Returns (b_km, DayOption).
+
+    The full return leg is tried FIRST and on its own. Feasibility is
+    monotone in b only for b < d: at b == d the loading and offloading
+    disappear in one step, so the best plan can be the complete round trip
+    even when a slightly shorter return leg is not feasible. A bisection
+    that did not treat that point separately would miss it.
+
+    Returns (None, DayOption) if not even driving nothing back works - which
+    means the outbound leg alone does not fit the day.
+    """
+    full = evaluate_partial(state, parts, loop_for, d_km, d_km, car, batt,
+                            trailer, **kw)
+    if full.feasible:
+        return d_km, full
+
+    none = evaluate_partial(state, parts, loop_for, d_km, 0.0, car, batt,
+                            trailer, **kw)
+    if not none.feasible:
+        return None, none
+
+    a, b, best = 0.0, d_km, none
+    while b - a > tol_km:
+        m = 0.5 * (a + b)
+        opt = evaluate_partial(state, parts, loop_for, d_km, m, car, batt,
+                               trailer, **kw)
+        if opt.feasible:
+            a, best = m, opt
+        else:
+            b = m
+    return a, best
+
+
+def trailer_plans(state, parts: dict, loop_for, d_values, car: Car_coeffs,
+                  batt: Battery_coeffs, trailer: TrailerRules = None,
+                  **kw) -> list:
+    """For each turnaround, the best return leg. Returns [(d, b, DayOption)].
+
+    Deliberately a scan and not another bisection. Total driven distance
+    d + b is NOT monotone in d - past the point where the return leg has to
+    be cut, every extra kilometre out costs more than one kilometre back -
+    so the maximum sits somewhere in the middle and only a scan finds it.
+    The rows are worth printing anyway: the shape of the curve around the
+    optimum is what says how much a wrong guess at the turnaround costs.
+    """
+    out = []
+    for d in d_values:
+        try:
+            b, opt = max_return(state, parts, loop_for, float(d), car, batt,
+                                trailer, **kw)
+        except (SystemExit, ValueError) as e:
+            log.warning("Wende %.1f km nicht rechenbar: %s", d, e)
+            continue
+        out.append((float(d), b, opt))
+    return out
+
+
+def best_plan(rows: list):
+    """The (d, b, opt) with the most kilometres driven. None if none work."""
+    ok = [r for r in rows if r[1] is not None and r[2].feasible]
+    return max(ok, key=lambda r: r[2].km) if ok else None
 
 
 def options(state, parts: dict, car: Car_coeffs, batt: Battery_coeffs,

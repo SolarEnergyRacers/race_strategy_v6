@@ -53,6 +53,11 @@ TRACE_COLS = [
 STOP_KINDS = (
     ("Kontrollstopp",  "control"),
     ("Loopstopp",      "loop"),
+    # The mandatory halt AT a turnaround - day 6's Unlimited Loop. Its own
+    # kind and not a loop stop: it happens up to a hundred kilometres from
+    # the control stop, nobody may touch the vehicle during it, and the
+    # live view has to show a different regulated minimum for it.
+    ("Wendehalt",      "turnaround"),
     ("Fahrerwechsel",  "driver"),
     ("Standladen",     "charge"),
     ("Restzeit",       "rest"),
@@ -65,7 +70,7 @@ STOP_KINDS = (
 # allowed - is shorter. Written into every new plan file from
 # race_config.json; this is the fallback for files written before that,
 # and for a day whose config does not name them.
-REGULATED_STOP_MINUTES = {"control": 30.0, "loop": 5.0}
+REGULATED_STOP_MINUTES = {"control": 30.0, "loop": 5.0, "turnaround": 5.0}
 
 
 def default_plans_dir() -> Path:
@@ -185,6 +190,22 @@ def save_plan(opt, state, batt, weathers: dict = None, out_dir: Path = None,
             "floor_wh": float((1.0 - batt.usable) * capacity_wh(batt)),
         },
         "n_loops": int(opt.n_loops),
+        # Where the turnaround is chosen rather than published, the loop
+        # count says almost nothing: one Unlimited Loop is anything from
+        # 1 to 220 km. The turnaround is what tells two plans apart.
+        "turnaround_km": (float(opt.turnaround_km)
+                          if getattr(opt, "turnaround_km", None) is not None
+                          else None),
+        # A plan that ends on the trailer does not end at the finish line.
+        # The live view has to know that, or it reports the loading point
+        # as the finish and the hour on the trailer as spare time.
+        "back_km": (float(opt.back_km)
+                    if getattr(opt, "back_km", None) is not None else None),
+        "trailer_km": (float(opt.trailer_km)
+                       if getattr(opt, "trailer_km", None) else None),
+        "trailer_time_s": (opt.trailer_time.total_seconds()
+                           if getattr(opt, "trailer_time", None) else None),
+        "loop_name": getattr(opt, "loop_name", None),
         "km": float(opt.km),
         "avg_kmh": float(opt.avg_kmh),
         "drive_time_s": (opt.drive_time.total_seconds()
@@ -233,7 +254,10 @@ def save_plan(opt, state, batt, weathers: dict = None, out_dir: Path = None,
     # in the menu says it too, but the file name is what gets copied
     # around and quoted in a debrief
     stem = (f"tag{state.day}_{t_local:%H%M}_{state.part}_"
-            f"km{state.km_in_part:.0f}_{opt.n_loops}loops"
+            f"km{state.km_in_part:.0f}_"
+            + (f"wende{opt.turnaround_km:.0f}km"
+               if getattr(opt, "turnaround_km", None) is not None
+               else f"{opt.n_loops}loops")
             + ("_flach" if meta["panel_flat"] else "")
             + f"_{created:%Y%m%dT%H%M%S}")
     path = out_dir / f"{stem}.json"
@@ -250,8 +274,15 @@ def plan_label(meta: dict) -> str:
                "to_finish": "nach KS"}
     t = pd.Timestamp(meta["t_now"]).tz_convert("Africa/Johannesburg")
     s = (f"Tag {meta['day']} · {t:%H:%M} {part_de.get(meta['part'], meta['part'])} "
-         f"km {meta['km_in_part']:.0f} · {meta['n_loops']} Loops · "
-         f"{meta['km']:.0f} km · Ende {100*meta['end_soc']:.0f} %")
+         f"km {meta['km_in_part']:.0f} · "
+         + (f"Wende {meta['turnaround_km']:.0f} km · "
+            if meta.get("turnaround_km") is not None
+            else f"{meta['n_loops']} Loops · ")
+         + f"{meta['km']:.0f} km · Ende {100*meta['end_soc']:.0f} %")
+    if meta.get("trailer_km"):
+        s += (f" · {meta['trailer_km']:.0f} km Haenger"
+              + (f" (+{meta['trailer_time_s']/60:.0f} min)"
+                 if meta.get("trailer_time_s") else ""))
     if meta.get("panel_flat"):
         s += " · Panel flach"
     if meta.get("mode") == "plan":
@@ -457,24 +488,59 @@ class Plan:
             return self._loop_cache          # called once a second, per fix
         stops = self.stops()
         loop_stops = stops[stops["kind"] == "loop"] if not stops.empty else stops
-        out = []
+        turn_stops = (stops[stops["kind"] == "turnaround"]
+                      if not stops.empty else stops)
+
+        # A loop with a mandatory halt at its turnaround arrives here as
+        # THREE legs - "Loop 1 (Hinweg)", the halt, "Loop 1 (Rueckweg)" -
+        # and they are one pass, not two. Counting them as two would number
+        # every later pass wrongly, halve every loop window, and make the
+        # manual correction buttons point at the wrong half of the road.
+        # The legs of one pass are joined by a turnaround halt; a loop stop
+        # is what ends a pass.
+        groups, cur = [], []
         for lg in self.legs():
             if not str(lg["leg"]).lower().startswith("loop"):
                 continue
-            a, b = lg["km_start"], lg["km_end"]
-            sel = (self._poly_km >= a - 1e-9) & (self._poly_km <= b + 1e-9)
-            km_turn = 0.5 * (a + b)          # fallback: no coordinates
-            if sel.sum() >= 2:
-                lat, lon = self._poly_lat[sel], self._poly_lon[sel]
-                km = self._poly_km[sel]
-                good = np.isfinite(lat) & np.isfinite(lon)
-                if good.sum() >= 2:
-                    lat, lon, km = lat[good], lon[good], km[good]
-                    # planar is plenty over a loop of a few tens of km
-                    phi = np.radians(lat[0])
-                    dx = (lon - lon[0]) * 111_412.84 * np.cos(phi)
-                    dy = (lat - lat[0]) * 111_132.92
-                    km_turn = float(km[int(np.argmax(np.hypot(dx, dy)))])
+            joined = False
+            if cur:
+                prev_end = cur[-1]["km_end"]
+                at_turn = (not turn_stops.empty
+                           and float((turn_stops["km"] - prev_end).abs().min())
+                           <= 0.3)
+                joined = at_turn and abs(lg["km_start"] - prev_end) <= 0.35
+            if joined:
+                cur.append(lg)
+            else:
+                if cur:
+                    groups.append(cur)
+                cur = [lg]
+        if cur:
+            groups.append(cur)
+
+        out = []
+        for grp in groups:
+            a, b = grp[0]["km_start"], grp[-1]["km_end"]
+            km_turn = None
+            if len(grp) > 1 and not turn_stops.empty:
+                # the halt IS the turnaround - no need to infer it
+                d = (turn_stops["km"] - grp[0]["km_end"]).abs()
+                if float(d.min()) <= 0.3:
+                    km_turn = float(turn_stops.loc[d.idxmin(), "km"])
+            if km_turn is None:
+                sel = (self._poly_km >= a - 1e-9) & (self._poly_km <= b + 1e-9)
+                km_turn = 0.5 * (a + b)      # fallback: no coordinates
+                if sel.sum() >= 2:
+                    lat, lon = self._poly_lat[sel], self._poly_lon[sel]
+                    km = self._poly_km[sel]
+                    good = np.isfinite(lat) & np.isfinite(lon)
+                    if good.sum() >= 2:
+                        lat, lon, km = lat[good], lon[good], km[good]
+                        # planar is plenty over a loop of a few tens of km
+                        phi = np.radians(lat[0])
+                        dx = (lon - lon[0]) * 111_412.84 * np.cos(phi)
+                        dy = (lat - lat[0]) * 111_132.92
+                        km_turn = float(km[int(np.argmax(np.hypot(dx, dy)))])
             nr = len(out) + 1
             stop_name, stop_km = None, None
             if not loop_stops.empty:
@@ -482,13 +548,18 @@ class Plan:
                 if float(d.min()) <= 0.3:
                     r = loop_stops.loc[d.idxmin()]
                     stop_name, stop_km = str(r["name"]), float(r["km"])
-            out.append({"nr": nr, "leg": str(lg["leg"]),
+            # The label loses the "(Hinweg)" that only ever named one third
+            # of the pass; the halves are reported as out_km / back_km.
+            label = str(grp[0]["leg"])
+            if len(grp) > 1:
+                label = label.split(" (")[0]
+            out.append({"nr": nr, "leg": label,
                         "km_start": float(a), "km_turn": float(km_turn),
                         "km_end": float(b),
                         "out_km": float(km_turn - a),
                         "back_km": float(b - km_turn),
                         "stop": stop_name, "stop_km": stop_km,
-                        "t_start": lg["t_start"], "t_end": lg["t_end"]})
+                        "t_start": grp[0]["t_start"], "t_end": grp[-1]["t_end"]})
         self._loop_cache = out
         return out
 

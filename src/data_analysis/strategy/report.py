@@ -14,6 +14,7 @@ from   datetime import timedelta
 import numpy as np
 import pandas as pd
 
+from . import dayplan
 from .dayplan import V_FLOOR_APPLIES_AT, V_FLOOR_KMH
 from .inputs import RACE_TZ
 
@@ -143,6 +144,187 @@ def options_table(opts: list, batt=None) -> str:
     else:
         L.append("Kein Loop in der geprueften Spanne scheitert - n_max "
                  "erhoehen")
+    return "\n".join(L)
+
+
+# ------------------------------------------------------- variable turnaround ----
+
+def turnaround_table(rows: list, batt=None, cap_km: float = None,
+                     ceiling_wh: float = None) -> str:
+    """One row per candidate turnaround of a variable loop (day 6).
+
+    Deliberately NOT shaped like options_table(). A loop count is a
+    decision made once, at the control stop, and the table exists to pick a
+    number. A turnaround is a decision made 70 km later, alone, in the
+    veld, against a pack reading - so the column that carries the table is
+    "SOC dort": what the pack has to show AT the turnaround for the plan to
+    still hold. Everything else is context for it.
+
+    Infeasible rows are printed rather than dropped. The reader is walking
+    along a continuum and needs to see where it stops working and why - out
+    of time and out of energy call for opposite reactions (turn earlier vs.
+    drive slower).
+    """
+    L = ["", f"{'Wende':>7} {'gesamt':>8} {'Ø km/h':>7} {'dort um':>9} "
+             f"{'SOC dort':>9} {'noetig':>8} {'zurueck':>9} {'min SOC':>8} "
+             f"{'End-SOC':>8} {'Wh ü.Boden':>11} {'Reserve':>9}"]
+    if cap_km is not None:
+        L.insert(1, f"(Regelgrenze {cap_km:.0f} km ab Kontrollstopp; "
+                    f"Wende = Strecke hinaus, gesamt = Rest des Tages)")
+
+    best = None
+    for km, o in rows:
+        if not o.feasible:
+            L.append(f"{km:>7.1f} {o.km:>8.1f} {'—':>7} {'—':>9} {'—':>9} "
+                     f"{'—':>8} {'—':>9} {'—':>8} {'—':>8} {'—':>11} "
+                     f"{'—':>9}")
+            L.append(f"        nicht machbar: {o.reason}")
+            continue
+        best = (km, o)
+        ts = dayplan.turnaround_soc(o, batt)
+        t_turn = f"{ts.time.astimezone(RACE_TZ):%H:%M}" if ts else "—"
+        soc_turn = f"{100*ts.soc:.0f} %" if ts else "—"
+        need = ("—" if not ts or ts.soc_floor is None
+                else f"{100*ts.soc_floor:.0f} %")
+        t_back = f"{o.trace['time'].iloc[-1].astimezone(RACE_TZ):%H:%M}"
+        L.append(f"{km:>7.1f} {o.km:>8.1f} {o.avg_kmh:>7.1f} {t_turn:>9} "
+                 f"{soc_turn:>9} {need:>8} {t_back:>9} "
+                 f"{o.min_soc*100:>7.0f} % "
+                 f"{o.end_soc*100:>7.0f} % {o.wh_above_floor:>+11.0f} "
+                 f"{_hm(o.reserve):>9}"
+                 + (f"   {o.wh_spilled:>5.0f} Wh verworfen"
+                    if o.wh_spilled > 5 else ""))
+
+    if best is None:
+        L.append("\nKeine Wende machbar - siehe Grund oben.")
+        return "\n".join(L)
+
+    km, o = best
+    L.append("")
+    L.append(f"Weiteste machbare Wende: {km:.1f} km hinaus, {o.km:.1f} km "
+             f"bis zum Ziel, Ø {o.avg_kmh:.1f} km/h")
+    if cap_km is not None and km >= cap_km - 0.6:
+        L.append("Gebunden durch die REGEL, nicht durch das Auto - weiter "
+                 "waere erlaubt, wenn die Notice es zuliesse")
+    else:
+        fails = [x for x in rows if not x[1].feasible]
+        what = fails[0][1].reason.split(":")[0] if fails else "Zeit/Energie"
+        L.append(f"Gebunden durch: {what}")
+    if ceiling_wh is not None:
+        L.append(f"Morgenfenster Tag danach: Ankunft ohne Verlust bis "
+                 f"{ceiling_wh:.0f} Wh - alles darunter ist nur mehr "
+                 f"gefahren, nicht schlechter")
+
+    ts = dayplan.turnaround_soc(o, batt)
+    if ts:
+        L.append("")
+        L.append("Ansage fuer den Wendepunkt:")
+        L.append(f"  bei km {ts.km:.1f} des Tages, also {km:.1f} km nach dem "
+                 f"Kontrollstopp, gegen {ts.time.astimezone(RACE_TZ):%H:%M}")
+        L.append(f"  Plan sagt dort {100*ts.soc:.0f} % / {ts.wh:.0f} Wh.")
+        if ts.soc_floor is not None:
+            L.append(f"  Zurueck reicht es noch ab {100*ts.soc_floor:.0f} % / "
+                     f"{ts.wh_floor:.0f} Wh - das ist die harte Grenze, "
+                     f"{ts.margin_wh:+.0f} Wh Luft.")
+        L.append("  Darunter frueher wenden. Die Entscheidung faellt dort, "
+                 "nicht hier.")
+    return "\n".join(L)
+
+
+def trailer_table(rows: list, batt=None, trailer=None, cap_km: float = None,
+                  ceiling_wh: float = None) -> str:
+    """One row per turnaround, with the longest return leg that still fits.
+
+    Two columns carry this table. "gefahren" is what counts for the result
+    - every kilometre under own power, out and back. "Ende SOC" is what is
+    left for the next morning, and on a day that ends at the coast those
+    two pull in opposite directions.
+
+    The comparison line at the bottom is the point of the whole thing: the
+    best plan that drives the whole way back, against the best plan that
+    gets loaded. If they are within a few kilometres of each other, drive -
+    a plan with no loading has no loading to go wrong.
+    """
+    L = ["", f"{'Wende':>7} {'zurueck':>8} {'Haenger':>8} {'gefahren':>9} "
+             f"{'Ø km/h':>7} {'Wende um':>9} {'SOC dort':>9} {'laden ab':>9} "
+             f"{'Ziel':>6} {'End-SOC':>8} {'Reserve':>8}"]
+    if trailer is not None:
+        L.insert(1, f"(Haenger {trailer.kmh:.0f} km/h, "
+                    f"{trailer.load_min:.0f} min laden, "
+                    f"{trailer.unload_min:.0f} min abladen, "
+                    f"kein Ertrag auf dem Haenger"
+                    + (f"; Regelgrenze {cap_km:.0f} km" if cap_km else "")
+                    + ")")
+
+    for d, b, o in rows:
+        if b is None or not o.feasible:
+            L.append(f"{d:>7.1f} {'—':>8} {'—':>8} {'—':>9} {'—':>7} "
+                     f"{'—':>9} {'—':>9} {'—':>9} {'—':>6} {'—':>8} "
+                     f"{'—':>8}")
+            L.append(f"        nicht machbar: {o.reason}")
+            continue
+        ts = dayplan.turnaround_soc(o, batt)
+        t_turn = f"{ts.time.astimezone(RACE_TZ):%H:%M}" if ts else "—"
+        soc_turn = f"{100*ts.soc:.0f} %" if ts else "—"
+        t_end = o.trace["time"].iloc[-1].astimezone(RACE_TZ)
+        tr_km = o.trailer_km or 0.0
+        t_home = t_end + (o.trailer_time or timedelta(0))
+        L.append(f"{d:>7.1f} {b:>8.1f} {tr_km:>8.1f} {o.km:>9.1f} "
+                 f"{o.avg_kmh:>7.1f} {t_turn:>9} {soc_turn:>9} "
+                 + (f"{t_end:%H:%M}".rjust(9) if tr_km > 0.05
+                    else f"{'—':>9}")
+                 + f" {t_home:%H:%M} {o.end_soc*100:>7.0f} % "
+                 f"{_hm(o.reserve):>8}")
+
+    best = dayplan.best_plan(rows)
+    if best is None:
+        L.append("\nKein Plan machbar - siehe Gruende oben.")
+        return "\n".join(L)
+
+    drive_only = [r for r in rows
+                  if r[1] is not None and r[2].feasible
+                  and (r[2].trailer_km or 0.0) <= 0.05]
+    best_drive = max(drive_only, key=lambda r: r[2].km) if drive_only else None
+
+    d, b, o = best
+    L.append("")
+    if best_drive is not None and best_drive[2].km >= o.km - 0.05:
+        L.append(f"Bester Plan faehrt ganz zurueck: Wende {d:.1f} km, "
+                 f"{o.km:.1f} km gefahren, Ende {100*o.end_soc:.0f} %")
+        L.append("Kein Trailer noetig - und ein Plan ohne Verladen hat kein "
+                 "Verladen, das schiefgehen kann.")
+    else:
+        L.append(f"Bester Plan: {d:.1f} km hinaus, {b:.1f} km zurueck "
+                 f"gefahren, {o.trailer_km:.1f} km auf dem Haenger")
+        L.append(f"  {o.km:.1f} km gewertet, Ende {100*o.end_soc:.0f} %, "
+                 f"Auto ab {o.trace['time'].iloc[-1].astimezone(RACE_TZ):%H:%M}"
+                 f" auf dem Haenger")
+        if best_drive is not None:
+            bd = best_drive[2]
+            L.append(f"  gegen den besten Rundkurs (Wende {best_drive[0]:.1f} "
+                     f"km, {bd.km:.1f} km, Ende {100*bd.end_soc:.0f} %): "
+                     f"{o.km - bd.km:+.1f} km, "
+                     f"{100*(o.end_soc - bd.end_soc):+.0f} Prozentpunkte")
+            L.append("  Lohnt sich der Unterschied das Verladen? Unter etwa "
+                     "fuenf Kilometern eher nicht.")
+        else:
+            L.append("  Ein Rundkurs ist heute gar nicht machbar - ohne "
+                     "Haenger bleibt nur eine kurze Wende.")
+    if ceiling_wh is not None:
+        L.append(f"Morgenfenster Tag danach: Ankunft ohne Verlust bis "
+                 f"{ceiling_wh:.0f} Wh")
+
+    ts = dayplan.turnaround_soc(o, batt)
+    if ts:
+        L.append("")
+        L.append("Ansage fuer den Wendepunkt:")
+        L.append(f"  bei km {ts.km:.1f} des Tages, also {d:.1f} km nach dem "
+                 f"Kontrollstopp, gegen {ts.time.astimezone(RACE_TZ):%H:%M}")
+        L.append(f"  Plan sagt dort {100*ts.soc:.0f} % / {ts.wh:.0f} Wh.")
+        if (o.trailer_km or 0.0) > 0.05:
+            L.append(f"  Danach {b:.1f} km zurueckfahren und dort verladen - "
+                     f"die Energie muss nur bis dorthin reichen, nicht bis "
+                     f"Springbok.")
     return "\n".join(L)
 
 
